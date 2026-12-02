@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import Platform
 from app.schemas.keyword import KeywordRead
-from app.services.scheduler import build_trigger
 
 _VALID_PLATFORM_KEYS = {p.value for p in Platform}
 
@@ -28,6 +27,8 @@ class CrawlerSettingsUpdate(BaseModel):
     def validate_frequency(cls, value: str | None) -> str | None:
         if value is None:
             return None
+        from app.services.scheduler import build_trigger
+
         build_trigger(value)
         return value.strip()
 

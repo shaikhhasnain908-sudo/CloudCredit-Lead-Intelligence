@@ -10,7 +10,6 @@ from app.core.security import hash_password
 from app.models.crawler_settings import CrawlerSettings, default_enabled_platforms
 from app.models.enums import UserRole
 from app.models.user import User
-from app.services.keyword_engine import KeywordEngine
 
 logger = logging.getLogger(__name__)
 
@@ -68,4 +67,6 @@ def seed_default_crawler_settings(db: Session) -> CrawlerSettings:
 
 def seed_default_keywords(db: Session) -> int:
     """Ensure starter cloud-credit keywords are seeded on first run."""
+    from app.services.keyword_engine import KeywordEngine
+
     return KeywordEngine.seed_defaults(db)
