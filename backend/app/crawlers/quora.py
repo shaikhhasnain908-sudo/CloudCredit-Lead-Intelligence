@@ -1,0 +1,124 @@
+"""Quora crawler using SerpAPI (`site:quora.com`) + optional robots.txt-compliant Playwright fetch."""
+
+import importlib.util
+import logging
+from urllib.parse import urlparse
+from urllib.robotparser import RobotFileParser
+
+import httpx
+
+from app.core.config import Settings
+from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
+from app.crawlers.serp_client import fetch_serpapi_results, parse_relative_or_iso_date
+from app.models.enums import Platform
+
+logger = logging.getLogger(__name__)
+
+
+class QuoraCrawler(BaseCrawler):
+    """Quora public Q&A crawler via SerpAPI and optional robots.txt-checked Playwright fetch."""
+
+    platform = Platform.QUORA
+
+    def __init__(
+        self,
+        *,
+        settings: Settings | None = None,
+        http_client: httpx.AsyncClient | None = None,
+        rate_limit_delay: float | None = None,
+        max_retries: int | None = None,
+        backoff_base_seconds: float = 1.0,
+    ) -> None:
+        super().__init__(
+            settings=settings,
+            rate_limit_delay=rate_limit_delay,
+            max_retries=max_retries,
+            backoff_base_seconds=backoff_base_seconds,
+        )
+        self._http_client = http_client
+
+    def is_configured(self) -> bool:
+        return bool(self.settings.SERP_API_KEY and self.settings.SERP_API_KEY.strip())
+
+    async def _can_fetch_robots(self, target_url: str) -> bool:
+        parsed = urlparse(target_url)
+        robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(robots_url, headers={"User-Agent": self.user_agent})
+            if resp.status_code >= 400:
+                return False
+            rp = RobotFileParser()
+            rp.parse(resp.text.splitlines())
+            return rp.can_fetch(self.user_agent, target_url)
+        except Exception as exc:
+            logger.warning("Failed to inspect robots.txt; skipping Playwright fetch", extra={"error": str(exc)})
+            return False
+
+    async def _optional_playwright_enrich(self, url: str) -> str | None:
+        if not self.settings.ENABLE_PLAYWRIGHT:
+            return None
+        if importlib.util.find_spec("playwright") is None:
+            logger.info("Playwright package not installed; using SerpAPI snippet only")
+            return None
+        if not await self._can_fetch_robots(url):
+            logger.info("robots.txt disallows crawling URL; keeping SerpAPI snippet", extra={"url": url})
+            return None
+
+        await self._throttle()
+        from playwright.async_api import async_playwright  # type: ignore[import-not-found]
+
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            try:
+                context = await browser.new_context(user_agent=self.user_agent)
+                page = await context.new_page()
+                await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                content = await page.inner_text("main")
+                return content.strip()[:2500] if content else None
+            finally:
+                await browser.close()
+
+    async def search(self, keyword: str, limit: int = 50) -> list[RawPost]:
+        if not self.is_configured():
+            logger.warning("SERP_API_KEY missing; skipping Quora public search")
+            raise CrawlerCredentialsMissingError(
+                "SERP_API_KEY not configured for Quora public discovery."
+            )
+
+        query = f'site:quora.com "{keyword}"'
+        organic = await fetch_serpapi_results(
+            self,
+            api_key=self.settings.SERP_API_KEY,
+            query=query,
+            num_results=min(limit, 20),
+            http_client=self._http_client,
+        )
+
+        posts: list[RawPost] = []
+        for item in organic[:limit]:
+            link = str(item.get("link") or "").strip()
+            if "quora.com" not in link.lower():
+                continue
+            title = str(item.get("title") or "").strip()
+            snippet = str(item.get("snippet") or "").strip()
+            text = f"{title}\n{snippet}".strip() if title and snippet else (snippet or title)
+
+            enriched = await self._optional_playwright_enrich(link)
+            if enriched:
+                text = f"{title}\n{enriched}".strip()
+            if not text:
+                continue
+
+            posts.append(
+                RawPost(
+                    platform=Platform.QUORA,
+                    url=link,
+                    author_name=None,
+                    author_handle=None,
+                    text=text,
+                    posted_at=parse_relative_or_iso_date(item.get("date")),
+                    metadata={"source": "playwright" if enriched else "serpapi"},
+                )
+            )
+        return posts

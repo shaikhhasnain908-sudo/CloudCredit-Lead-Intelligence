@@ -1,0 +1,178 @@
+"""Pipeline orchestrator: intent filter -> dedupe -> AI extraction/scoring -> DB persistence."""
+
+from collections.abc import Sequence
+from datetime import datetime, timezone
+import logging
+
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.crawlers.base import RawPost
+from app.db.session import get_session_factory
+from app.models.enums import LeadStatus, Platform
+from app.models.keyword import Keyword
+from app.models.lead import Lead
+from app.services.ai_extractor import AIExtractionError, AILeadExtractor
+from app.services.dedupe import LeadDeduplicator
+from app.services.intent_filter import IntentFilter
+from app.services.keyword_engine import KeywordEngine
+
+logger = logging.getLogger(__name__)
+
+
+class PipelineResult(BaseModel):
+    """Structured telemetry returned after processing a batch of raw posts."""
+
+    platform: Platform
+    fetched: int
+    filtered_out: int
+    duplicates: int
+    created: int
+    errors: int = 0
+
+    @property
+    def duplicates_skipped(self) -> int:
+        return self.duplicates
+
+
+async def process_raw_posts(
+    raw_posts: Sequence[RawPost],
+    platform: Platform | str,
+    *,
+    db: Session | None = None,
+    keywords: Sequence[Keyword] | None = None,
+    intent_filter: IntentFilter | None = None,
+    deduplicator: LeadDeduplicator | None = None,
+    extractor: AILeadExtractor | None = None,
+) -> PipelineResult:
+    """Process raw social posts end-to-end and persist qualifying unique leads.
+
+    Pipeline stages:
+    1. Load active keywords for the target platform from DB.
+    2. Stage 1 rule-based intent pre-filter (discards noise before LLM).
+    3. Deduplication by normalized source_url and SHA-256 content_hash.
+    4. Stage 2 AI extraction, scoring, and multi-cloud classification.
+    5. Persist unique leads to the leads table.
+    """
+    target_platform = platform if isinstance(platform, Platform) else Platform(platform.upper())
+    owns_session = db is None
+    session = db if db is not None else get_session_factory()()
+
+    filter_svc = intent_filter or IntentFilter()
+    dedupe_svc = deduplicator or LeadDeduplicator()
+    extractor_svc = extractor or AILeadExtractor()
+
+    fetched = len(raw_posts)
+    filtered_out = 0
+    duplicates = 0
+    created = 0
+    errors = 0
+
+    seen_urls: set[str] = set()
+    seen_hashes: set[str] = set()
+
+    try:
+        active_keywords = (
+            list(keywords)
+            if keywords is not None
+            else KeywordEngine.get_active_keywords(session, platform=target_platform)
+        )
+
+        for post in raw_posts:
+            post_platform = post.platform or target_platform
+
+            # Stage 1: rule-based keyword + buyer intent pre-filter
+            stage1 = filter_svc.evaluate_stage1(post.text, active_keywords)
+            if not stage1.passed:
+                filtered_out += 1
+                continue
+
+            # Deduplicate before calling LLM to save API cost
+            norm_url, content_hash = dedupe_svc.prepare_keys(
+                post_platform.value, post.url, post.text
+            )
+            if dedupe_svc.is_duplicate(
+                session,
+                source_url=norm_url,
+                content_hash=content_hash,
+                seen_urls=seen_urls,
+                seen_hashes=seen_hashes,
+            ):
+                duplicates += 1
+                continue
+
+            # Stage 2: AI extraction, scoring & cloud classification
+            try:
+                extracted = await extractor_svc.extract(
+                    post, keyword_matched=stage1.keyword_matched
+                )
+            except AIExtractionError as exc:
+                errors += 1
+                logger.error(
+                    "AI extraction failed for post",
+                    extra={"url": norm_url, "error": str(exc)},
+                )
+                continue
+
+            if not filter_svc.confirm_stage2(extracted.output.is_relevant_lead):
+                filtered_out += 1
+                continue
+
+            now = datetime.now(timezone.utc)
+            seed_status = str(post.metadata.get("seed_status") or LeadStatus.NEW.value)
+            if seed_status not in {s.value for s in LeadStatus}:
+                seed_status = LeadStatus.NEW.value
+
+            date_found = post.metadata.get("seed_date_found")
+            if not isinstance(date_found, datetime):
+                date_found = now
+
+            lead = Lead(
+                platform=post_platform.value,
+                source_url=norm_url,
+                content_hash=content_hash,
+                author_name=extracted.output.name,
+                author_handle=post.author_handle,
+                company=extracted.output.company,
+                post_text=post.text,
+                post_summary=extracted.output.post_summary,
+                requirement=extracted.output.requirement,
+                cloud_provider=extracted.canonical_cloud_provider,
+                cloud_providers=[p.value for p in extracted.output.cloud_providers],
+                score=extracted.output.score.value,
+                score_reason=extracted.output.score_reason,
+                confidence=extracted.output.confidence,
+                keyword_matched=stage1.keyword_matched,
+                status=seed_status,
+                raw_llm_output=extracted.raw_llm_output,
+                date_posted=post.posted_at,
+                date_found=date_found,
+            )
+            session.add(lead)
+            session.flush()
+
+            seen_urls.add(norm_url)
+            seen_hashes.add(content_hash)
+            created += 1
+
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        if owns_session:
+            session.close()
+
+    result = PipelineResult(
+        platform=target_platform,
+        fetched=fetched,
+        filtered_out=filtered_out,
+        duplicates=duplicates,
+        created=created,
+        errors=errors,
+    )
+    logger.info(
+        "Processed raw posts batch",
+        extra={"pipeline_result": result.model_dump(mode="json")},
+    )
+    return result

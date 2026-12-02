@@ -1,0 +1,295 @@
+import type {
+  CrawlerRunListResponse,
+  CrawlerRunRead,
+  CrawlerSettingsUpdatePayload,
+  CrawlerSettingsWithKeywordsRead,
+  CrawlerStatusResponse,
+  KeywordCreatePayload,
+  KeywordRead,
+  KeywordUpdatePayload,
+  LeadFilters,
+  LeadListResponse,
+  LeadRead,
+  LeadUpdatePayload,
+  Platform,
+  StatsSummary,
+  TokenResponse,
+  UserRead,
+} from "./types";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+const TOKEN_STORAGE_KEY = "cloudcredit_access_token";
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(message: string, status: number, code = "api_error") {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function registerUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler;
+}
+
+export function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+}
+
+export function clearStoredToken() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+function buildQueryString(params: Record<string, string | number | undefined | null>): string {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "") {
+      sp.set(key, String(value));
+    }
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : "";
+}
+
+async function parseErrorResponse(response: Response): Promise<ApiError> {
+  let message = `Request failed (${response.status})`;
+  let code = "api_error";
+  try {
+    const data = await response.json();
+    if (data?.error?.message) {
+      message = String(data.error.message);
+      code = String(data.error.code ?? code);
+    } else if (data?.detail) {
+      message = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+    }
+  } catch {
+    // fallback to HTTP status message
+  }
+  return new ApiError(message, response.status, code);
+}
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+  { skipAuthRedirect = false }: { skipAuthRedirect?: boolean } = {}
+): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(options.headers);
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 401) {
+    if (!skipAuthRedirect) {
+      clearStoredToken();
+      unauthorizedHandler?.();
+    }
+    throw await parseErrorResponse(response);
+  }
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+export const api = {
+  async login(email: string, password: string): Promise<TokenResponse> {
+    return apiFetch<TokenResponse>(
+      "/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      },
+      { skipAuthRedirect: true }
+    );
+  },
+
+  async me(): Promise<UserRead> {
+    return apiFetch<UserRead>("/auth/me");
+  },
+
+  async getStats(filters: Pick<LeadFilters, "date_from" | "date_to" | "platform" | "cloud_provider" | "score" | "status" | "keyword" | "q"> = {}): Promise<StatsSummary> {
+    const qs = buildQueryString({
+      q: filters.q,
+      platform: filters.platform,
+      keyword: filters.keyword,
+      date_from: filters.date_from,
+      date_to: filters.date_to,
+      cloud_provider: filters.cloud_provider,
+      score: filters.score,
+      status: filters.status,
+    });
+    return apiFetch<StatsSummary>(`/stats${qs}`);
+  },
+
+  async getLeads(filters: LeadFilters = {}): Promise<LeadListResponse> {
+    const qs = buildQueryString({
+      q: filters.q,
+      platform: filters.platform,
+      keyword: filters.keyword,
+      date_from: filters.date_from,
+      date_to: filters.date_to,
+      cloud_provider: filters.cloud_provider,
+      score: filters.score,
+      status: filters.status,
+      sort_by: filters.sort_by,
+      sort_order: filters.sort_order,
+      page: filters.page,
+      limit: filters.limit,
+    });
+    return apiFetch<LeadListResponse>(`/leads${qs}`);
+  },
+
+  async getLead(id: number): Promise<LeadRead> {
+    return apiFetch<LeadRead>(`/leads/${id}`);
+  },
+
+  async updateLead(id: number, payload: LeadUpdatePayload): Promise<LeadRead> {
+    return apiFetch<LeadRead>(`/leads/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteLead(id: number): Promise<void> {
+    return apiFetch<void>(`/leads/${id}`, { method: "DELETE" });
+  },
+
+  async getKeywords(): Promise<KeywordRead[]> {
+    return apiFetch<KeywordRead[]>("/keywords");
+  },
+
+  async createKeyword(payload: KeywordCreatePayload): Promise<KeywordRead> {
+    return apiFetch<KeywordRead>("/keywords", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateKeyword(id: number, payload: KeywordUpdatePayload): Promise<KeywordRead> {
+    return apiFetch<KeywordRead>(`/keywords/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async deleteKeyword(id: number): Promise<void> {
+    return apiFetch<void>(`/keywords/${id}`, { method: "DELETE" });
+  },
+
+  async getCrawlerStatus(): Promise<CrawlerStatusResponse> {
+    return apiFetch<CrawlerStatusResponse>("/crawler/status");
+  },
+
+  async getCrawlerRuns(limit = 6, offset = 0): Promise<CrawlerRunListResponse> {
+    return apiFetch<CrawlerRunListResponse>(`/crawler/runs?limit=${limit}&offset=${offset}`);
+  },
+
+  async triggerCrawlerRun(platforms?: Platform[]): Promise<CrawlerRunRead[]> {
+    return apiFetch<CrawlerRunRead[]>("/crawler/run", {
+      method: "POST",
+      body: JSON.stringify(platforms ? { platforms } : {}),
+    });
+  },
+
+  async getCrawlerSettings(): Promise<CrawlerSettingsWithKeywordsRead> {
+    return apiFetch<CrawlerSettingsWithKeywordsRead>("/settings/crawler");
+  },
+
+  async updateCrawlerSettings(
+    payload: CrawlerSettingsUpdatePayload
+  ): Promise<CrawlerSettingsWithKeywordsRead> {
+    return apiFetch<CrawlerSettingsWithKeywordsRead>("/settings/crawler", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async exportLeads(format: "csv" | "xlsx", filters: LeadFilters = {}): Promise<void> {
+    const token = getStoredToken();
+    const qs = buildQueryString({
+      format,
+      q: filters.q,
+      platform: filters.platform,
+      keyword: filters.keyword,
+      date_from: filters.date_from,
+      date_to: filters.date_to,
+      cloud_provider: filters.cloud_provider,
+      score: filters.score,
+      status: filters.status,
+      sort_by: filters.sort_by,
+      sort_order: filters.sort_order,
+    });
+
+    const response = await fetch(`${API_BASE_URL}/export${qs}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+
+    if (response.status === 401) {
+      clearStoredToken();
+      unauthorizedHandler?.();
+      throw await parseErrorResponse(response);
+    }
+
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+
+    const rawBlob = await response.blob();
+    const fallbackMime =
+      format === "csv"
+        ? "text/csv;charset=utf-8"
+        : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const blob = rawBlob.type ? rawBlob : new Blob([rawBlob], { type: fallbackMime });
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const filename = match?.[1] ?? `cloudcredit_leads.${format}`;
+
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    if (typeof anchor.download === "undefined") {
+      window.open(url, "_blank", "noopener,noreferrer");
+    } else {
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.rel = "noopener noreferrer";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    }
+    // Delay revocation so iOS Safari and mobile WebKit finish streaming the blob.
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+  },
+};

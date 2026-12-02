@@ -1,0 +1,14 @@
+{
+  "name": "cloudcredit-lead-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CloudCredit Lead Intelligence — Automated AI-powered cloud credit lead discovery platform",
+  "scripts": {
+    "dev:api": "cd backend && python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "dev:web": "npm --prefix frontend run dev",
+    "migrate": "cd backend && python -m alembic upgrade head",
+    "test:api": "cd backend && python -m pytest -v",
+    "docker:up": "docker compose up --build -d",
+    "docker:down": "docker compose down"
+  }
+}

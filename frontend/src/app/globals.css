@@ -1,0 +1,241 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 239 76% 56%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 20% 38%;
+    --accent: 192 91% 36%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 74% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 89%;
+    --input: 214 32% 88%;
+    --ring: 239 76% 56%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 222 47% 7%;
+    --foreground: 210 40% 98%;
+    --card: 222 47% 10%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 47% 11%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 239 76% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 217 33% 16%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217 33% 15%;
+    --muted-foreground: 215 20% 70%;
+    --accent: 189 94% 43%;
+    --accent-foreground: 222 47% 7%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 217 33% 20%;
+    --input: 217 33% 22%;
+    --ring: 239 78% 66%;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(.light) {
+      color-scheme: dark;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+  }
+
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+    @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-foreground;
+  }
+}
+
+/* Fallback for environments without dynamic viewport units (100dvh) */
+@supports not (height: 100dvh) {
+  .min-h-dvh {
+    min-height: 100vh;
+  }
+  .max-h-dvh {
+    max-height: 100vh;
+  }
+}
+
+/* Fallback solid surface when backdrop-filter is unavailable */
+@supports not ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) {
+  header,
+  nav[aria-label="Mobile bottom navigation"] {
+    background-color: hsl(var(--card)) !important;
+  }
+}
+
+/* Momentum scrolling & Android pull-to-refresh isolation for nested scroll containers */
+.overflow-x-auto,
+.overflow-y-auto {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+}
+
+/* Subtle usable Chromium/Edge/Safari scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.3);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.5);
+}
+
+/* Touch feedback and 44px minimum tap targets on touch-capable screens */
+@media (pointer: coarse), (any-pointer: coarse) {
+  button:not([data-tap-exempt]),
+  [role="button"]:not([data-tap-exempt]),
+  [role="switch"],
+  select,
+  input:not([type="checkbox"]):not([type="radio"]),
+  nav a[href],
+  header a[href],
+  .touch-target {
+    min-height: 44px;
+  }
+
+  button:not([data-tap-exempt]),
+  [role="button"]:not([data-tap-exempt]),
+  [role="switch"],
+  .touch-target {
+    min-width: 44px;
+  }
+
+  button:active:not(:disabled),
+  a[href]:active {
+    opacity: 0.88;
+  }
+}
+
+html.touch-device button:not([data-tap-exempt]),
+html.touch-device [role="button"]:not([data-tap-exempt]),
+html.touch-device [role="switch"],
+html.touch-device select,
+html.touch-device input:not([type="checkbox"]):not([type="radio"]),
+html.touch-device nav a[href],
+html.touch-device header a[href],
+html.touch-device .touch-target {
+  min-height: 44px;
+}
+
+html.touch-device button:not([data-tap-exempt]),
+html.touch-device [role="button"]:not([data-tap-exempt]),
+html.touch-device [role="switch"],
+html.touch-device .touch-target {
+  min-width: 44px;
+}
+
+html.touch-device button:active:not(:disabled),
+html.touch-device a[href]:active {
+  opacity: 0.88;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.safe-px {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+/* Windows High Contrast / forced-colors accessibility support */
+@media (forced-colors: active) {
+  * {
+    forced-color-adjust: auto;
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  [role="dialog"] {
+    border: 1px solid ButtonText;
+  }
+
+  [aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    font-weight: 700;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="switch"]:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+  }
+
+  [role="switch"] > span {
+    border: 2px solid ButtonText;
+  }
+
+  [role="switch"][aria-checked="true"] > span > span {
+    background-color: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

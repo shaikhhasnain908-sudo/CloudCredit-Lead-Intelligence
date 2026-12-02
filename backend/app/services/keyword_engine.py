@@ -1,0 +1,222 @@
+"""Database-backed keyword management and variation-aware matching engine."""
+
+from collections.abc import Sequence
+import logging
+import re
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import ConflictError, NotFoundError
+from app.models.enums import Platform
+from app.models.keyword import Keyword
+from app.schemas.keyword import KeywordCreate, KeywordUpdate
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_SEED_KEYWORDS: tuple[tuple[str, str], ...] = (
+    ("AWS credits", "AWS"),
+    ("AWS startup credits", "AWS"),
+    ("AWS Activate", "AWS"),
+    ("free cloud credits", "GENERAL"),
+    ("Google Cloud credits", "GCP"),
+    ("GCP credits", "GCP"),
+    ("Azure credits", "AZURE"),
+    ("Microsoft for Startups credits", "AZURE"),
+    ("cloud infrastructure support", "GENERAL"),
+    ("cloud credits startup", "GENERAL"),
+)
+
+_TOKEN_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "credit": ("credit", "credits"),
+    "credits": ("credit", "credits"),
+    "startup": ("startup", "startups", "start-up", "start-ups"),
+    "startups": ("startup", "startups", "start-up", "start-ups"),
+    "aws": ("aws", "amazon web services"),
+    "gcp": ("gcp", "google cloud", "google cloud platform"),
+    "azure": ("azure", "microsoft azure"),
+    "free": ("free", "complimentary", "no-cost"),
+}
+
+
+def _normalize_text(text: str) -> str:
+    """Normalize punctuation/hyphens into single spaces while preserving alphanumeric tokens."""
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _build_keyword_regex(term: str) -> re.Pattern[str]:
+    """Build a boundary-safe regex allowing separators, pluralization, and common variations."""
+    tokens = [t for t in _normalize_text(term).split() if t]
+    if not tokens:
+        return re.compile(r"a^")
+
+    parts: list[str] = []
+    for token in tokens:
+        options = _TOKEN_SYNONYMS.get(token)
+        if options:
+            alt = "|".join(re.escape(opt) for opt in options)
+            parts.append(f"(?:{alt})")
+        elif len(token) > 3 and token.endswith("s"):
+            stem = re.escape(token[:-1])
+            parts.append(f"{stem}s?")
+        else:
+            parts.append(f"{re.escape(token)}s?")
+
+    # Allow 0-2 filler words between keyword tokens (e.g. "GCP startup credits" matches "GCP credits")
+    gap = r"(?:\s+(?:\w+\s+){0,2})?"
+    if len(parts) == 1:
+        pattern = rf"\b{parts[0]}\b"
+    else:
+        joined = r"\b" + gap.join(parts) + r"\b"
+        pattern = joined
+    return re.compile(pattern, flags=re.IGNORECASE)
+
+
+class KeywordEngine:
+    """Manages persisted keywords and matches posts against active terms."""
+
+    @staticmethod
+    def seed_defaults(db: Session) -> int:
+        """Seed default cloud-credit keywords on first run when table is empty."""
+        existing_count = db.scalar(select(func.count()).select_from(Keyword)) or 0
+        if existing_count > 0:
+            return 0
+
+        created = 0
+        for term, cloud_tag in DEFAULT_SEED_KEYWORDS:
+            db.add(
+                Keyword(
+                    term=term,
+                    platform_scope=["ALL"],
+                    cloud_tag=cloud_tag,
+                    is_active=True,
+                )
+            )
+            created += 1
+        db.commit()
+        logger.info("Seeded default keywords", extra={"count": created})
+        return created
+
+    @staticmethod
+    def list_keywords(
+        db: Session,
+        *,
+        platform: Platform | None = None,
+        active_only: bool = False,
+    ) -> list[Keyword]:
+        """List keywords from DB with optional active and platform scope filtering."""
+        stmt = select(Keyword).order_by(Keyword.id.asc())
+        if active_only:
+            stmt = stmt.where(Keyword.is_active.is_(True))
+        rows = list(db.scalars(stmt).all())
+        if platform is None:
+            return rows
+        target = platform.value
+        return [
+            kw
+            for kw in rows
+            if "ALL" in (kw.platform_scope or ["ALL"]) or target in (kw.platform_scope or [])
+        ]
+
+    @staticmethod
+    def get_active_keywords(db: Session, platform: Platform | None = None) -> list[Keyword]:
+        """Read active keywords fresh from the DB for a crawler run."""
+        return KeywordEngine.list_keywords(db, platform=platform, active_only=True)
+
+    @staticmethod
+    def create_keyword(db: Session, payload: KeywordCreate) -> Keyword:
+        existing = db.scalar(
+            select(Keyword).where(func.lower(Keyword.term) == payload.term.lower())
+        )
+        if existing is not None:
+            raise ConflictError(f"Keyword '{payload.term}' already exists")
+
+        keyword = Keyword(
+            term=payload.term,
+            platform_scope=payload.platform_scope,
+            cloud_tag=payload.cloud_tag,
+            is_active=payload.is_active,
+        )
+        db.add(keyword)
+        db.commit()
+        db.refresh(keyword)
+        return keyword
+
+    @staticmethod
+    def update_keyword(db: Session, keyword_id: int, payload: KeywordUpdate) -> Keyword:
+        keyword = db.get(Keyword, keyword_id)
+        if keyword is None:
+            raise NotFoundError(f"Keyword {keyword_id} not found")
+
+        if payload.term is not None and payload.term.lower() != keyword.term.lower():
+            duplicate = db.scalar(
+                select(Keyword).where(
+                    func.lower(Keyword.term) == payload.term.lower(),
+                    Keyword.id != keyword_id,
+                )
+            )
+            if duplicate is not None:
+                raise ConflictError(f"Keyword '{payload.term}' already exists")
+            keyword.term = payload.term
+
+        if payload.platform_scope is not None:
+            keyword.platform_scope = payload.platform_scope
+        if payload.cloud_tag is not None:
+            keyword.cloud_tag = payload.cloud_tag
+        if payload.is_active is not None:
+            keyword.is_active = payload.is_active
+
+        db.commit()
+        db.refresh(keyword)
+        return keyword
+
+    @staticmethod
+    def delete_keyword(db: Session, keyword_id: int) -> None:
+        keyword = db.get(Keyword, keyword_id)
+        if keyword is None:
+            raise NotFoundError(f"Keyword {keyword_id} not found")
+        db.delete(keyword)
+        db.commit()
+
+    def match(self, text: str, keywords: Sequence[Keyword | str]) -> str | None:
+        """Return the first matching keyword term (case-insensitive with variations)."""
+        if not text or not text.strip():
+            return None
+
+        normalized_text = _normalize_text(text)
+        # Prefer more specific (longer) keyword phrases before shorter ones
+        ordered = sorted(
+            keywords,
+            key=lambda kw: len(kw.term if isinstance(kw, Keyword) else kw),
+            reverse=True,
+        )
+        for item in ordered:
+            if isinstance(item, Keyword):
+                if not item.is_active:
+                    continue
+                term = item.term
+            else:
+                term = item
+
+            if term.lower() in text.lower():
+                return term
+
+            norm_term = _normalize_text(term)
+            if norm_term and re.search(rf"\b{re.escape(norm_term)}\b", normalized_text):
+                return term
+
+            if _build_keyword_regex(term).search(normalized_text):
+                return term
+
+            # Allow reversed 2-token proximity (e.g., "credits on AWS" matches "AWS credits")
+            tokens = [t for t in _normalize_text(term).split() if t]
+            if len(tokens) == 2:
+                first_opts = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[0], (tokens[0] + "s?", tokens[0])))
+                second_opts = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[1], (tokens[1] + "s?", tokens[1])))
+                reversed_rx = re.compile(
+                    rf"\b(?:{second_opts})\s+(?:\w+\s+){{0,3}}(?:{first_opts})\b",
+                    flags=re.IGNORECASE,
+                )
+                if reversed_rx.search(normalized_text):
+                    return term
+        return None

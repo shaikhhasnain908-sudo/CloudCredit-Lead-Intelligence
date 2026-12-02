@@ -1,0 +1,207 @@
+"""AI lead extraction service with Pydantic validation and 3x retry on invalid JSON."""
+
+from dataclasses import dataclass
+import json
+import logging
+import re
+from typing import Any
+
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+from app.crawlers.base import RawPost
+from app.models.enums import CloudProvider, LeadScore
+from app.services.cloud_classifier import CloudClassifier
+from app.services.llm_provider import BaseLLMProvider, get_llm_adapter
+from app.services.prompts import (
+    LEAD_EXTRACTION_SYSTEM_PROMPT,
+    PROMPT_VERSION,
+    build_extraction_user_prompt,
+)
+from app.services.scorer import LeadScorer
+
+logger = logging.getLogger(__name__)
+
+_PLACEHOLDER_STRINGS = frozenset(
+    {"", "null", "none", "n/a", "na", "unknown", "not stated", "not specified", "anonymous"}
+)
+
+
+class AIExtractionError(RuntimeError):
+    """Raised when the LLM fails to return valid structured JSON after max retries."""
+
+
+def _clean_optional_entity(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if stripped.lower() in _PLACEHOLDER_STRINGS:
+        return None
+    return stripped
+
+
+def _strip_markdown_fences(raw_text: str) -> str:
+    cleaned = raw_text.strip()
+    fence_match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, flags=re.DOTALL | re.IGNORECASE)
+    if fence_match:
+        return fence_match.group(1).strip()
+    return cleaned
+
+
+class AILeadExtractionOutput(BaseModel):
+    """Strict schema validated against every LLM extraction response."""
+
+    is_relevant_lead: bool
+    name: str | None = None
+    company: str | None = None
+    post_summary: str = Field(..., min_length=1)
+    requirement: str = Field(..., min_length=1)
+    cloud_providers: list[CloudProvider] = Field(default_factory=list)
+    score: LeadScore
+    score_reason: str = Field(..., min_length=1)
+    confidence: int = Field(..., ge=0, le=100)
+
+    @field_validator("name", "company", mode="before")
+    @classmethod
+    def normalize_nullable_entity(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        return _clean_optional_entity(str(value))
+
+
+@dataclass
+class ExtractedLeadResult:
+    output: AILeadExtractionOutput
+    canonical_cloud_provider: str
+    raw_llm_output: dict[str, Any]
+
+
+class AILeadExtractor:
+    """Extracts structured lead intelligence using a provider-agnostic LLM adapter."""
+
+    def __init__(
+        self,
+        llm: BaseLLMProvider | None = None,
+        *,
+        cloud_classifier: CloudClassifier | None = None,
+        scorer: LeadScorer | None = None,
+        max_retries: int = 3,
+    ) -> None:
+        self.llm = llm or get_llm_adapter()
+        self.cloud_classifier = cloud_classifier or CloudClassifier()
+        self.scorer = scorer or LeadScorer()
+        self.max_retries = max(1, max_retries)
+
+    async def extract(
+        self,
+        post: RawPost,
+        *,
+        keyword_matched: str | None = None,
+    ) -> ExtractedLeadResult:
+        """Call the LLM once (with up to max_retries attempts on invalid JSON) and cross-check."""
+        base_prompt = build_extraction_user_prompt(
+            platform=post.platform.value,
+            post_text=post.text,
+            author_name=post.author_name,
+            author_handle=post.author_handle,
+            posted_at=post.posted_at,
+            keyword_matched=keyword_matched,
+        )
+
+        last_error: Exception | None = None
+        parsed_dict: dict[str, Any] | None = None
+        validated: AILeadExtractionOutput | None = None
+        attempt_used = 0
+        prompt_to_send = base_prompt
+
+        for attempt in range(1, self.max_retries + 1):
+            attempt_used = attempt
+            raw_text = await self.llm.complete_json_text(
+                LEAD_EXTRACTION_SYSTEM_PROMPT,
+                prompt_to_send,
+                temperature=0.1,
+            )
+            cleaned_text = _strip_markdown_fences(raw_text)
+            try:
+                parsed_raw = json.loads(cleaned_text)
+                if not isinstance(parsed_raw, dict):
+                    raise ValueError("LLM output JSON root must be an object")
+                validated = AILeadExtractionOutput.model_validate(parsed_raw)
+                parsed_dict = parsed_raw
+                break
+            except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+                last_error = exc
+                logger.warning(
+                    "Invalid LLM JSON output on extraction attempt",
+                    extra={
+                        "attempt": attempt,
+                        "max_retries": self.max_retries,
+                        "provider": self.llm.provider_name,
+                        "error": str(exc),
+                    },
+                )
+                prompt_to_send = (
+                    f"{base_prompt}\n\n"
+                    f"PREVIOUS RESPONSE WAS INVALID JSON/SCHEMA ({exc}). "
+                    "Return ONLY a valid raw JSON object matching the schema."
+                )
+
+        if validated is None or parsed_dict is None:
+            raise AIExtractionError(
+                f"LLM failed to produce valid JSON after {self.max_retries} attempts: {last_error}"
+            ) from last_error
+
+        # Never invent name or company; fall back to crawler author_name metadata only if explicitly present
+        resolved_name = validated.name or _clean_optional_entity(post.author_name)
+        resolved_company = validated.company
+
+        if validated.is_relevant_lead:
+            reconciled_providers = self.cloud_classifier.reconcile(
+                validated.cloud_providers,
+                post.text,
+                keyword_matched=keyword_matched,
+            )
+            assessment = self.scorer.normalize_assessment(
+                score=validated.score,
+                confidence=validated.confidence,
+                reason=validated.score_reason,
+                text=post.text,
+                posted_at=post.posted_at,
+            )
+        else:
+            reconciled_providers = validated.cloud_providers
+            assessment = self.scorer.normalize_assessment(
+                score=validated.score,
+                confidence=validated.confidence,
+                reason=validated.score_reason,
+                text=post.text,
+                posted_at=post.posted_at,
+            )
+
+        final_output = validated.model_copy(
+            update={
+                "name": resolved_name,
+                "company": resolved_company,
+                "cloud_providers": reconciled_providers,
+                "score": assessment.score,
+                "score_reason": assessment.reason,
+                "confidence": assessment.confidence,
+            }
+        )
+        canonical_provider = (
+            self.cloud_classifier.format_canonical(reconciled_providers)
+            if reconciled_providers
+            else "AWS"
+        )
+
+        audit_payload: dict[str, Any] = {
+            "prompt_version": PROMPT_VERSION,
+            "provider": self.llm.provider_name,
+            "attempt": attempt_used,
+            "raw_response": parsed_dict,
+            "rule_cloud_crosscheck": [p.value for p in reconciled_providers],
+        }
+        return ExtractedLeadResult(
+            output=final_output,
+            canonical_cloud_provider=canonical_provider,
+            raw_llm_output=audit_payload,
+        )
