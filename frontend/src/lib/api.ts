@@ -1,5 +1,6 @@
 import type {
   AsyncCrawlerRunResponse,
+  ConnectorsHealthResponse,
   CrawlerRunListResponse,
   CrawlerRunRead,
   CrawlerSettingsUpdatePayload,
@@ -349,6 +350,12 @@ export const api = {
 
   async getCrawlerSettings(): Promise<CrawlerSettingsWithKeywordsRead> {
     return apiFetch<CrawlerSettingsWithKeywordsRead>("/settings/crawler");
+  },
+
+  async getConnectorsHealth(probe = false): Promise<ConnectorsHealthResponse> {
+    return apiFetch<ConnectorsHealthResponse>(
+      `/settings/connectors-health${probe ? "?probe=true" : ""}`
+    );
   },
 
   async updateCrawlerSettings(

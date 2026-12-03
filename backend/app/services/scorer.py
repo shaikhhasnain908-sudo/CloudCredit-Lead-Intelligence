@@ -12,8 +12,8 @@ _URGENT_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _SPECIFIC_ASK_PATTERN = re.compile(
-    r"(?:\$\s?\d+[kKmM]?|\b\d+[kKmM]\s+(?:in\s+)?credits?\b|\bgpu\b|\btraining\b|\bproduction\b|"
-    r"\bmigration\b|\bmigrating\b|\bactivate\b|\bfounders\s+hub\b|\bseries\s+[abc]\b|\bseed\b)",
+    r"(?:\$\s?[\d,]+[kKmM]?|\b[\d,]+\s?\$|\b\d+[kKmM]\s+(?:in\s+)?credits?\b|\bgpu\b|\btraining\b|"
+    r"\bproduction\b|\bmigration\b|\bmigrating\b|\bactivate\b|\bfounders\s+hub\b|\bseries\s+[abc]\b|\bseed\b)",
     re.IGNORECASE,
 )
 _STARTUP_CONTEXT_PATTERN = re.compile(
@@ -65,9 +65,11 @@ class LeadScorer:
         has_warm_inquiry = bool(_WARM_INQUIRY_PATTERN.search(text))
         is_vague = bool(_VAGUE_OR_INFO_PATTERN.search(text))
         is_old = age_days is not None and age_days > 35
+        is_archived = age_days is not None and age_days > 120
         is_recent = age_days is None or age_days <= 21
 
-        if is_vague or (is_old and not has_urgency):
+        # High-signal startup posts up to 120 days remain WARM unless vague or stale >120d
+        if is_vague or is_archived or (is_old and not has_urgency and not (has_startup_ctx and has_specific_ask)):
             reasons = []
             if is_vague:
                 reasons.append("vague or informational tone")

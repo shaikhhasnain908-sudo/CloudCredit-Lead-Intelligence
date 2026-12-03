@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  KeyRound,
   Loader2,
   MoreVertical,
   Play,
@@ -239,6 +240,30 @@ export default function CrawlerSettingsPage() {
   const [runsPage, setRunsPage] = useState(0);
   const [expandedRunIds, setExpandedRunIds] = useState<Record<number, boolean>>({});
   const runsLimit = 10;
+
+  const connectorsHealthQuery = useQuery({
+    queryKey: ["connectors-health"],
+    queryFn: () => api.getConnectorsHealth(false),
+  });
+
+  const probeConnectorsMutation = useMutation({
+    mutationFn: () => api.getConnectorsHealth(true),
+    onSuccess: (res) => {
+      queryClient.setQueryData(["connectors-health"], res);
+      toast({
+        title: "Connector health check complete",
+        description: `Verified ${res.connectors.length} system, LLM, and social crawler connectors.`,
+        variant: "success",
+      });
+    },
+    onError: (err) => {
+      toast({
+        title: "Connector probe failed",
+        description: err instanceof Error ? err.message : "Could not check connectors",
+        variant: "error",
+      });
+    },
+  });
 
   const settingsQuery = useQuery({
     queryKey: ["crawler-settings"],
@@ -854,6 +879,83 @@ export default function CrawlerSettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* API Keys & Connectors Health Diagnostics */}
+      <Card className="min-w-0">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+              API Keys &amp; Connector Diagnostics
+            </CardTitle>
+            <CardDescription>
+              Live status of database, JWT auth, AI extraction models, and social discovery feeds
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={probeConnectorsMutation.isPending}
+            onClick={() => probeConnectorsMutation.mutate()}
+            className="min-h-[44px] w-full sm:w-auto md:min-h-0 md:h-9"
+          >
+            {probeConnectorsMutation.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {probeConnectorsMutation.isPending ? "Testing live..." : "Test All Connectors"}
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {connectorsHealthQuery.isLoading ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="h-24 rounded-xl" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {(connectorsHealthQuery.data?.connectors ?? []).map((conn) => (
+                <div
+                  key={conn.name}
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-muted/25 p-3.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-foreground">{conn.name}</span>
+                    <Badge
+                      className={cn(
+                        "text-[10px] uppercase",
+                        conn.status === "working"
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                          : conn.status === "fallback_active"
+                            ? "border-primary/30 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                      )}
+                    >
+                      {conn.status === "working"
+                        ? "Working"
+                        : conn.status === "fallback_active"
+                          ? "Zero-Key Ready"
+                          : conn.status === "key_missing"
+                            ? "Key Optional"
+                            : "Degraded"}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground">{conn.detail}</p>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>Engine: {conn.engine}</span>
+                    {conn.latency_ms !== null && (
+                      <span className="tabular-nums">{conn.latency_ms}ms</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Keyword Management */}
       <Card className="min-w-0">

@@ -107,6 +107,7 @@ export default function DashboardPage() {
   const [greetingLabel, setGreetingLabel] = useState("Welcome back, Admin");
   const [formattedToday, setFormattedToday] = useState("");
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+  const [leadFeedScope, setLeadFeedScope] = useState<"ALL" | "HOT">("ALL");
 
   useEffect(() => {
     const now = new Date();
@@ -144,10 +145,10 @@ export default function DashboardPage() {
   });
 
   const hotLeadsQuery = useQuery({
-    queryKey: ["leads", "latest-hot", { dateFrom, dateTo }],
+    queryKey: ["leads", "dashboard-feed", { dateFrom, dateTo, leadFeedScope }],
     queryFn: () =>
       api.getLeads({
-        score: "HOT",
+        score: leadFeedScope === "HOT" ? "HOT" : undefined,
         date_from: dateFrom,
         date_to: dateTo,
         sort_by: "date_found",
@@ -275,6 +276,10 @@ export default function DashboardPage() {
             platformStatus={settingsSummaryQuery.data?.platform_status}
             autoRefreshEnabled={autoSyncEnabled}
             onToggleAutoRefresh={setAutoSyncEnabled}
+            onSelectLead={(lead) => {
+              setSelectedLead(lead);
+              setDrawerOpen(true);
+            }}
           />
 
           {/* 6 KPI Cards: 1 col (320-479px), 2 cols (480-1023px), 3-6 cols (>=1024px) */}
@@ -363,7 +368,7 @@ export default function DashboardPage() {
       {/* Latest Hot Leads & Recent Crawler Runs */}
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="min-w-0 lg:col-span-7">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
                 <span className="relative flex h-2 w-2" aria-hidden="true">
@@ -373,16 +378,48 @@ export default function DashboardPage() {
                 <CardTitle>Latest Hot Leads</CardTitle>
               </div>
               <CardDescription className="mt-1">
-                Click any lead to inspect AI rationale and triage notes
+                {leadFeedScope === "ALL"
+                  ? "Newest real-time captured leads across Hot, Warm, and Cold tiers"
+                  : "High-urgency buyers; click any lead to inspect AI rationale and triage notes"}
               </CardDescription>
             </div>
-            <Link
-              href="/leads?score=HOT"
-              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-teal-300 md:min-h-0"
-            >
-              View all Hot
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filter dashboard leads view"
+                className="inline-flex rounded-[10px] border border-border bg-muted/60 p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLeadFeedScope("ALL")}
+                  className={`min-h-[44px] rounded-lg px-2.5 text-xs font-semibold transition-colors md:min-h-0 md:h-7 ${
+                    leadFeedScope === "ALL"
+                      ? "bg-card text-primary shadow-xs dark:text-teal-300"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  All Latest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeadFeedScope("HOT")}
+                  className={`min-h-[44px] rounded-lg px-2.5 text-xs font-semibold transition-colors md:min-h-0 md:h-7 ${
+                    leadFeedScope === "HOT"
+                      ? "bg-card text-primary shadow-xs dark:text-teal-300"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Hot Only
+                </button>
+              </div>
+              <Link
+                href={leadFeedScope === "HOT" ? "/leads?score=HOT" : "/leads"}
+                className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-teal-300 md:min-h-0"
+              >
+                {leadFeedScope === "HOT" ? "View all Hot" : "View all Leads"}
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
           </CardHeader>
           <CardContent>
             {hotLeadsQuery.isLoading ? (

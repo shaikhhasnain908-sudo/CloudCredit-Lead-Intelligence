@@ -77,13 +77,24 @@ class LinkedInCrawler(BaseCrawler):
             )
 
         query = f'(site:linkedin.com/posts OR site:linkedin.com/feed/update) "{keyword}"'
-        organic = await fetch_serpapi_results(
-            self,
-            api_key=self.settings.SERP_API_KEY,
-            query=query,
-            num_results=min(limit, 20),
-            http_client=self._http_client,
-        )
+        try:
+            organic = await fetch_serpapi_results(
+                self,
+                api_key=self.settings.SERP_API_KEY,
+                query=query,
+                num_results=min(limit, 20),
+                http_client=self._http_client,
+            )
+        except Exception as exc:
+            if self.public_fallback:
+                logger.warning("SerpAPI LinkedIn search failed; falling back to Google News RSS", extra={"error": str(exc)})
+                return await fetch_linkedin_public_posts(
+                    keyword,
+                    limit=limit,
+                    user_agent=self.user_agent,
+                    http_client=self._http_client,
+                )
+            raise
 
         posts: list[RawPost] = []
         for item in organic[:limit]:

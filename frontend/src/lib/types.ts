@@ -222,6 +222,23 @@ export interface LeadImportJsonPayload {
   items: LeadImportItemPayload[];
 }
 
+export interface ConnectorHealthItem {
+  name: string;
+  category: "core" | "llm" | "crawler";
+  status: "working" | "fallback_active" | "key_missing" | "degraded";
+  key_configured: boolean;
+  engine: string;
+  detail: string;
+  latency_ms: number | null;
+}
+
+export interface ConnectorsHealthResponse {
+  overall_status: "ready" | "degraded";
+  effective_fetch_mode: EffectiveFetchMode;
+  checked_at: string;
+  connectors: ConnectorHealthItem[];
+}
+
 export interface DailyTrendPoint {
   date: string;
   count: number;

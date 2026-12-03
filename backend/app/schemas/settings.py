@@ -70,3 +70,20 @@ class CrawlerSettingsWithKeywordsRead(CrawlerSettingsRead):
     llm_mode: Literal["api_key", "heuristic_fallback", "demo"] = "demo"
     platform_status: dict[str, PlatformCapability]
     keywords: list[KeywordRead]
+
+
+class ConnectorHealthItem(BaseModel):
+    name: str
+    category: Literal["core", "llm", "crawler"]
+    status: Literal["working", "fallback_active", "key_missing", "degraded"]
+    key_configured: bool
+    engine: str
+    detail: str
+    latency_ms: int | None = None
+
+
+class ConnectorsHealthResponse(BaseModel):
+    overall_status: Literal["ready", "degraded"]
+    effective_fetch_mode: Literal["live", "demo"]
+    checked_at: datetime
+    connectors: list[ConnectorHealthItem]

@@ -180,28 +180,40 @@ class RedditCrawler(BaseCrawler):
                     limit=limit,
                     user_agent=self.user_agent,
                 )
-        client = self._get_client()
+        try:
+            client = self._get_client()
+        except Exception as exc:
+            if self._reddit_client is None and self.public_fallback:
+                logger.warning("Reddit PRAW auth failed; falling back to public sources", extra={"error": str(exc)})
+                return await fetch_reddit_public_posts(keyword, limit=limit, user_agent=self.user_agent)
+            raise
         scopes = ("all",) + TARGET_SUBREDDITS
         per_scope_limit = max(3, min(15, max(1, limit // len(scopes)) + 2))
 
         collected: list[RawPost] = []
         seen_urls: set[str] = set()
 
-        for sub_name in scopes:
-            if len(collected) >= limit:
-                break
-            batch = await self._execute_with_backoff(
-                f"reddit_search:r/{sub_name}:{keyword}",
-                lambda s=sub_name: asyncio.to_thread(
-                    self._search_subreddit_sync, client, s, keyword, per_scope_limit
-                ),
-            )
-            for item in batch:
-                if item.url in seen_urls:
-                    continue
-                seen_urls.add(item.url)
-                collected.append(item)
+        try:
+            for sub_name in scopes:
                 if len(collected) >= limit:
                     break
+                batch = await self._execute_with_backoff(
+                    f"reddit_search:r/{sub_name}:{keyword}",
+                    lambda s=sub_name: asyncio.to_thread(
+                        self._search_subreddit_sync, client, s, keyword, per_scope_limit
+                    ),
+                )
+                for item in batch:
+                    if item.url in seen_urls:
+                        continue
+                    seen_urls.add(item.url)
+                    collected.append(item)
+                    if len(collected) >= limit:
+                        break
+        except Exception as exc:
+            if self._reddit_client is None and self.public_fallback and not collected:
+                logger.warning("Reddit PRAW search failed; falling back to public sources", extra={"error": str(exc)})
+                return await fetch_reddit_public_posts(keyword, limit=limit, user_agent=self.user_agent)
+            raise
 
         return collected

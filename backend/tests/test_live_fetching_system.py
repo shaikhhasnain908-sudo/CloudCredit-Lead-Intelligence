@@ -3,7 +3,7 @@
 import asyncio
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 import httpx
@@ -241,3 +241,35 @@ def test_settings_fetch_mode_toggle_and_sse_stream_and_async_run(
     # Restore auto mode for subsequent tests
     restore = client.put("/settings/crawler", headers=headers, json={"fetch_mode": "auto"})
     assert restore.status_code == 200
+
+
+def test_connectors_health_endpoint(client: TestClient) -> None:
+    headers = _admin_headers(client)
+    res = client.get("/settings/connectors-health", headers=headers)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["overall_status"] == "ready"
+    names = {c["name"] for c in body["connectors"]}
+    assert "Database Storage" in names
+    assert "Admin Auth & JWT" in names
+    assert any(n.startswith("AI Extractor") for n in names)
+    assert "Reddit Crawler" in names
+    assert "Quora Crawler" in names
+    assert "LinkedIn Crawler" in names
+    assert "Background Scheduler" in names
+
+
+def test_scorer_detects_dollar_ask_and_startup_context() -> None:
+    from app.services.scorer import LeadScorer
+    from app.models.enums import LeadScore
+
+    scorer = LeadScorer()
+    now = datetime.now(timezone.utc)
+    # Real-time question with specific dollar ask and startup context at 50d stays WARM
+    warm_dollar = scorer.score_post(
+        "How can I get 100,000$ credit on Amazon AWS for my startup?",
+        posted_at=now - timedelta(days=50),
+        reference_time=now,
+    )
+    assert warm_dollar.score in {LeadScore.WARM, LeadScore.HOT}
+

@@ -87,6 +87,7 @@ class AILeadExtractor:
         scorer: LeadScorer | None = None,
         max_retries: int = 3,
     ) -> None:
+        self._explicit_llm = llm is not None
         if llm is not None:
             self.llm = llm
             self._extraction_engine = llm.provider_name
@@ -129,14 +130,38 @@ class AILeadExtractor:
         validated: AILeadExtractionOutput | None = None
         attempt_used = 0
         prompt_to_send = base_prompt
+        active_provider_label = self._extraction_engine
 
         for attempt in range(1, self.max_retries + 1):
             attempt_used = attempt
-            raw_text = await self.llm.complete_json_text(
-                LEAD_EXTRACTION_SYSTEM_PROMPT,
-                prompt_to_send,
-                temperature=0.1,
-            )
+            try:
+                raw_text = await self.llm.complete_json_text(
+                    LEAD_EXTRACTION_SYSTEM_PROMPT,
+                    prompt_to_send,
+                    temperature=0.1,
+                )
+            except Exception as exc:
+                last_error = exc
+                if (
+                    not self._explicit_llm
+                    and self._extraction_engine not in {"mock", "heuristic_no_api_key"}
+                    and get_settings().PUBLIC_LIVE_FALLBACK
+                ):
+                    logger.warning(
+                        "Configured vendor LLM failed during live extraction; falling back to heuristic engine",
+                        extra={"provider": self._extraction_engine, "error": str(exc)},
+                    )
+                    fallback_raw = await MockLLMAdapter().complete_json_text(
+                        LEAD_EXTRACTION_SYSTEM_PROMPT,
+                        base_prompt,
+                        temperature=0.1,
+                    )
+                    parsed_raw = json.loads(_strip_markdown_fences(fallback_raw))
+                    validated = AILeadExtractionOutput.model_validate(parsed_raw)
+                    parsed_dict = parsed_raw
+                    active_provider_label = f"{self._extraction_engine}_fallback_heuristic"
+                    break
+                raise
             cleaned_text = _strip_markdown_fences(raw_text)
             try:
                 parsed_raw = json.loads(cleaned_text)
@@ -163,9 +188,27 @@ class AILeadExtractor:
                 )
 
         if validated is None or parsed_dict is None:
-            raise AIExtractionError(
-                f"LLM failed to produce valid JSON after {self.max_retries} attempts: {last_error}"
-            ) from last_error
+            if (
+                not self._explicit_llm
+                and self._extraction_engine not in {"mock", "heuristic_no_api_key"}
+                and get_settings().PUBLIC_LIVE_FALLBACK
+            ):
+                logger.warning(
+                    "Configured vendor LLM returned invalid JSON; falling back to heuristic engine",
+                    extra={"provider": self._extraction_engine},
+                )
+                fallback_raw = await MockLLMAdapter().complete_json_text(
+                    LEAD_EXTRACTION_SYSTEM_PROMPT,
+                    base_prompt,
+                    temperature=0.1,
+                )
+                parsed_dict = json.loads(_strip_markdown_fences(fallback_raw))
+                validated = AILeadExtractionOutput.model_validate(parsed_dict)
+                active_provider_label = f"{self._extraction_engine}_fallback_heuristic"
+            else:
+                raise AIExtractionError(
+                    f"LLM failed to produce valid JSON after {self.max_retries} attempts: {last_error}"
+                ) from last_error
 
         # Never invent name or company; fall back to crawler author_name metadata only if explicitly present
         resolved_name = validated.name or _clean_optional_entity(post.author_name)
@@ -212,7 +255,7 @@ class AILeadExtractor:
 
         audit_payload: dict[str, Any] = {
             "prompt_version": PROMPT_VERSION,
-            "provider": self._extraction_engine,
+            "provider": active_provider_label,
             "attempt": attempt_used,
             "raw_response": parsed_dict,
             "rule_cloud_crosscheck": [p.value for p in reconciled_providers],

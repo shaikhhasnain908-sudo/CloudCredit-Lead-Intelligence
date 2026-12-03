@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Globe2,
   Loader2,
   Radio,
@@ -17,10 +18,12 @@ import { api } from "@/lib/api";
 import type {
   CrawlerStreamEvent,
   EffectiveFetchMode,
+  LeadRead,
   Platform,
   PlatformCapability,
 } from "@/lib/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { CloudBadgesList, PlatformIcon, ScoreBadge } from "@/components/shared/Badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +35,7 @@ interface LiveFetchConsoleProps {
   autoRefreshEnabled?: boolean;
   onToggleAutoRefresh?: (enabled: boolean) => void;
   onCrawlCompleted?: () => void;
+  onSelectLead?: (lead: LeadRead) => void;
   targetPlatforms?: Platform[];
   defaultExpanded?: boolean;
 }
@@ -63,6 +67,7 @@ export function LiveFetchConsole({
   autoRefreshEnabled = true,
   onToggleAutoRefresh,
   onCrawlCompleted,
+  onSelectLead,
   targetPlatforms,
   defaultExpanded = false,
 }: LiveFetchConsoleProps) {
@@ -73,6 +78,17 @@ export function LiveFetchConsole({
   const [liveRunning, setLiveRunning] = useState(false);
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [events, setEvents] = useState<CrawlerStreamEvent[]>([]);
+
+  const latestLiveLeadsQuery = useQuery({
+    queryKey: ["leads", "console-live-preview"],
+    queryFn: () =>
+      api.getLeads({
+        sort_by: "date_found",
+        sort_order: "desc",
+        limit: 4,
+      }),
+    refetchInterval: liveRunning ? 4_000 : autoRefreshEnabled ? 20_000 : false,
+  });
   const [platformProgress, setPlatformProgress] = useState<
     Record<string, { state: "idle" | "running" | "done" | "skipped" | "failed"; detail: string }>
   >({
@@ -372,6 +388,62 @@ export function LiveFetchConsole({
               ))
             )}
           </div>
+
+          {/* Latest Real-Time Leads Strip inside Live Console */}
+          {(latestLiveLeadsQuery.data?.items.length ?? 0) > 0 && (
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                <span>Latest Discovered Real-Time Leads</span>
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  Sorted by newest capture timestamp
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {latestLiveLeadsQuery.data!.items.slice(0, 4).map((lead) => (
+                  <div
+                    key={lead.id}
+                    className="flex flex-col justify-between gap-2 rounded-lg border border-border/80 bg-background/70 p-2.5 text-xs transition-colors hover:border-primary/40"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <PlatformIcon platform={lead.platform} />
+                        <span className="truncate font-medium text-foreground">
+                          {lead.author_name || lead.author_handle || lead.company || "Founder / Post"}
+                        </span>
+                      </div>
+                      <ScoreBadge score={lead.score} />
+                    </div>
+                    <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                      {lead.post_summary || lead.requirement || lead.post_text}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <CloudBadgesList providers={lead.cloud_providers} />
+                      <div className="flex items-center gap-2">
+                        {onSelectLead && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectLead(lead)}
+                            className="font-medium text-primary hover:underline dark:text-teal-300"
+                          >
+                            Inspect
+                          </button>
+                        )}
+                        <a
+                          href={lead.source_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-primary hover:underline dark:text-teal-300"
+                        >
+                          Source
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </CardContent>
       )}
     </Card>
