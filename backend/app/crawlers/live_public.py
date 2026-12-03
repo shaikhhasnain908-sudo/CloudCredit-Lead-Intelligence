@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import html
 import logging
+import os
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -43,6 +44,16 @@ _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
 _CACHE_TTL_SECONDS: float = 45.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
+
+
+def use_proxy_env() -> bool:
+    """Only honor explicit HTTP(S)_PROXY env vars so stale OS registry proxies never break live crawlers."""
+    return bool(
+        os.environ.get("HTTP_PROXY")
+        or os.environ.get("HTTPS_PROXY")
+        or os.environ.get("http_proxy")
+        or os.environ.get("https_proxy")
+    )
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -176,12 +187,12 @@ def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
     """Pick highest-signal cloud & startup subreddits for a keyword."""
     lower = keyword.lower()
     if "google" in lower or "gcp" in lower:
-        return ("googlecloud", "startups", "SaaS", "LocalLLaMA")
+        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents")
     if "azure" in lower or "microsoft" in lower:
-        return ("azure", "startups", "SaaS", "devops")
+        return ("azure", "startups", "SaaS", "devops", "AI_Agents")
     if "aws" in lower:
-        return ("aws", "startups", "SaaS", "Entrepreneur")
-    return ("startups", "SaaS", "aws", "azure", "googlecloud", "indiehackers")
+        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents")
+    return ("startups", "SaaS", "aws", "azure", "googlecloud", "Startup_Ideas", "SideProject")
 
 
 async def fetch_reddit_public_posts(
@@ -207,7 +218,9 @@ async def fetch_reddit_public_posts(
     cutoff_epoch = int((datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).timestamp())
 
     owns_client = http_client is None
-    client = http_client or httpx.AsyncClient(timeout=8.0, follow_redirects=True)
+    client = http_client or httpx.AsyncClient(
+        timeout=8.0, follow_redirects=True, trust_env=use_proxy_env()
+    )
     try:
         mono_now = time.monotonic()
 
@@ -315,6 +328,46 @@ async def fetch_reddit_public_posts(
                         "PullPush lookup error",
                         extra={"endpoint": endpoint, "query": q, "error": str(exc)},
                     )
+
+        # Tertiary <24h Google News RSS fallback for indexed Reddit posts if few returned
+        if len(collected) < limit:
+            rss_items = await _fetch_google_news_rss(
+                f'site:reddit.com "{q}" when:1d',
+                limit=limit,
+                user_agent=user_agent,
+                http_client=client,
+            )
+            for item in rss_items:
+                posted_at = _parse_rss_pubdate(item["pub_date"])
+                if not _is_within_last_hours(posted_at, max_age_hours):
+                    continue
+                link = item["link"] or ""
+                title = item["title"] or ""
+                desc = item["description"] or ""
+                src_u = (item["source_url"] or "").lower()
+                src_n = (item["source_name"] or "").lower()
+                if "reddit" not in src_u and "reddit" not in src_n and "reddit" not in title.lower():
+                    continue
+                if not link or link in seen_urls:
+                    continue
+                clean_title = re.sub(r"\s*[-–|]\s*Reddit\s*$", "", title, flags=re.IGNORECASE).strip()
+                text = f"{clean_title}\n{desc}".strip() if desc and desc.lower() not in clean_title.lower() else (clean_title or desc)
+                if not text:
+                    continue
+                seen_urls.add(link)
+                collected.append(
+                    RawPost(
+                        platform=Platform.REDDIT,
+                        url=link,
+                        author_name=None,
+                        author_handle=None,
+                        text=text[:3000],
+                        posted_at=posted_at,
+                        metadata={"source": "google_news_rss", "site": "reddit.com", "window": "24h"},
+                    )
+                )
+                if len(collected) >= limit:
+                    break
     finally:
         if owns_client:
             await client.aclose()
@@ -332,7 +385,9 @@ async def _fetch_google_news_rss(
     """Fetch and parse RSS items from Google News public RSS search."""
     headers = {"User-Agent": user_agent, "Accept": "application/rss+xml, application/xml, text/xml"}
     owns_client = http_client is None
-    client = http_client or httpx.AsyncClient(timeout=10.0, follow_redirects=True)
+    client = http_client or httpx.AsyncClient(
+        timeout=10.0, follow_redirects=True, trust_env=use_proxy_env()
+    )
     try:
         resp = await client.get(
             GOOGLE_NEWS_RSS_URL,

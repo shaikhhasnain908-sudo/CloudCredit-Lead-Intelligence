@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
 from app.core.config import get_settings
+from app.crawlers.live_public import use_proxy_env
 from app.db.seed import seed_default_crawler_settings
 from app.db.session import get_db
 from app.models.crawler_settings import CrawlerSettings
@@ -271,7 +272,7 @@ async def get_connectors_health(
     if probe and has_llm_key:
         t1 = time.perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=6.0) as client:
+            async with httpx.AsyncClient(timeout=6.0, trust_env=use_proxy_env()) as client:
                 if cfg.LLM_PROVIDER == LLMProvider.GEMINI:
                     r = await client.get(
                         "https://generativelanguage.googleapis.com/v1beta/models",
@@ -328,13 +329,15 @@ async def get_connectors_health(
     reddit_pub_ok = False
     reddit_pub_ms: int | None = None
     if probe and use_public_fallback:
-        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=6.0, follow_redirects=True, trust_env=use_proxy_env()
+        ) as client:
             if not has_serp:
                 tg = time.perf_counter()
                 try:
                     rg = await client.get(
                         "https://news.google.com/rss/search",
-                        params={"q": 'site:quora.com "AWS credits"', "hl": "en-US", "gl": "US", "ceid": "US:en"},
+                        params={"q": 'site:quora.com "AWS credits" when:1d', "hl": "en-US", "gl": "US", "ceid": "US:en"},
                     )
                     gnews_ms = round((time.perf_counter() - tg) * 1000)
                     gnews_ok = rg.status_code == 200
@@ -344,13 +347,24 @@ async def get_connectors_health(
                 tr = time.perf_counter()
                 try:
                     rr = await client.get(
-                        "https://api.pullpush.io/reddit/search/submission/",
-                        params={"q": "AWS credits", "size": 1},
+                        "https://arctic-shift.photon-reddit.com/api/posts/search",
+                        params={"subreddit": "startups", "limit": 1},
                     )
                     reddit_pub_ms = round((time.perf_counter() - tr) * 1000)
                     reddit_pub_ok = rr.status_code == 200
                 except Exception:
                     reddit_pub_ok = False
+                if not reddit_pub_ok:
+                    try:
+                        tr2 = time.perf_counter()
+                        rp = await client.get(
+                            "https://api.pullpush.io/reddit/search/submission/",
+                            params={"q": "AWS credits", "size": 1},
+                        )
+                        reddit_pub_ms = round((time.perf_counter() - tr2) * 1000)
+                        reddit_pub_ok = rp.status_code == 200
+                    except Exception:
+                        reddit_pub_ok = False
 
     connectors.append(
         ConnectorHealthItem(

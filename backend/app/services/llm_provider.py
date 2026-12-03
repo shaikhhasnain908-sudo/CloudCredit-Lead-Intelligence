@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from app.core.config import LLMProvider, Settings, get_settings
+from app.crawlers.live_public import use_proxy_env
 from app.services.cloud_classifier import CloudClassifier
 from app.services.scorer import LeadScorer
 
@@ -72,7 +73,7 @@ class GeminiAdapter(BaseLLMProvider):
                 "responseMimeType": "application/json",
             },
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=30.0, trust_env=use_proxy_env()) as client:
             response = await client.post(url, params={"key": self.api_key}, json=payload)
             response.raise_for_status()
             data = response.json()
@@ -109,7 +110,7 @@ class AnthropicAdapter(BaseLLMProvider):
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_prompt}],
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=30.0, trust_env=use_proxy_env()) as client:
             response = await client.post(
                 "https://api.anthropic.com/v1/messages", headers=headers, json=payload
             )
@@ -148,7 +149,7 @@ class OpenAIAdapter(BaseLLMProvider):
                 {"role": "user", "content": user_prompt},
             ],
         }
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=30.0, trust_env=use_proxy_env()) as client:
             response = await client.post(
                 "https://api.openai.com/v1/chat/completions", headers=headers, json=payload
             )
