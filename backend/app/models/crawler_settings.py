@@ -20,6 +20,9 @@ class CrawlerSettings(Base):
     enabled_platforms: Mapped[dict[str, bool]] = mapped_column(
         JSON, nullable=False, default=default_enabled_platforms
     )
+    fetch_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="auto", server_default="auto"
+    )
     max_posts_per_run: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

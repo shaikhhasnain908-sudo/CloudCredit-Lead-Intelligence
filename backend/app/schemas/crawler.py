@@ -10,6 +10,7 @@ from app.models.enums import CrawlerRunStatus, Platform
 
 class CrawlerTriggerRequest(BaseModel):
     platforms: list[Platform] | None = None
+    mode: Literal["auto", "live", "demo"] | None = None
 
 
 class CrawlerRunRead(BaseModel):

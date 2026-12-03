@@ -15,16 +15,30 @@ from app.crawlers.reddit import RedditCrawler
 from app.models.enums import Platform
 
 
-def get_crawler(platform: Platform, settings: Settings | None = None) -> BaseCrawler:
-    """Instantiate MockCrawler in DEMO_MODE or the live platform crawler."""
+def get_crawler(
+    platform: Platform,
+    settings: Settings | None = None,
+    *,
+    public_fallback: bool | None = None,
+    force_mode: str | None = None,
+) -> BaseCrawler:
+    """Instantiate MockCrawler or live platform crawler with optional public fallback."""
     cfg = settings or get_settings()
-    if cfg.DEMO_MODE:
+    resolved_demo = cfg.DEMO_MODE if force_mode in (None, "auto") else (force_mode == "demo")
+    if resolved_demo:
         return MockCrawler(platform=platform)
+    use_fallback = (
+        bool(cfg.PUBLIC_LIVE_FALLBACK)
+        if public_fallback is None
+        else bool(public_fallback)
+    )
+    if force_mode == "live" and public_fallback is None:
+        use_fallback = True
     if platform == Platform.REDDIT:
-        return RedditCrawler(settings=cfg)
+        return RedditCrawler(settings=cfg, public_fallback=use_fallback)
     if platform == Platform.LINKEDIN:
-        return LinkedInCrawler(settings=cfg)
-    return QuoraCrawler(settings=cfg)
+        return LinkedInCrawler(settings=cfg, public_fallback=use_fallback)
+    return QuoraCrawler(settings=cfg, public_fallback=use_fallback)
 
 
 __all__ = [

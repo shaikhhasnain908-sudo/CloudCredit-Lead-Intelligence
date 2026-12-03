@@ -17,10 +17,12 @@ logger = logging.getLogger(__name__)
 DEFAULT_SEED_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("AWS credits", "AWS"),
     ("AWS startup credits", "AWS"),
+    ("AWS Activate program", "AWS"),
     ("AWS Activate", "AWS"),
     ("free cloud credits", "GENERAL"),
     ("Google Cloud credits", "GCP"),
     ("GCP credits", "GCP"),
+    ("Microsoft Azure credits", "AZURE"),
     ("Azure credits", "AZURE"),
     ("Microsoft for Startups credits", "AZURE"),
     ("cloud infrastructure support", "GENERAL"),
@@ -95,6 +97,31 @@ class KeywordEngine:
             created += 1
         db.commit()
         logger.info("Seeded default keywords", extra={"count": created})
+        return created
+
+    @staticmethod
+    def ensure_prd_keywords(db: Session) -> int:
+        """Idempotently add any missing PRD default keywords into an existing database."""
+        existing_lower = {
+            t.strip().lower() for t in db.scalars(select(Keyword.term)).all()
+        }
+        created = 0
+        for term, cloud_tag in DEFAULT_SEED_KEYWORDS:
+            if term.lower() in existing_lower:
+                continue
+            db.add(
+                Keyword(
+                    term=term,
+                    platform_scope=["ALL"],
+                    cloud_tag=cloud_tag,
+                    is_active=True,
+                )
+            )
+            existing_lower.add(term.lower())
+            created += 1
+        if created:
+            db.commit()
+            logger.info("Added missing PRD keywords", extra={"count": created})
         return created
 
     @staticmethod

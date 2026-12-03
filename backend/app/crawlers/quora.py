@@ -1,5 +1,6 @@
 """Quora crawler using SerpAPI (`site:quora.com`) + optional robots.txt-compliant Playwright fetch."""
 
+import asyncio
 import importlib.util
 import logging
 from urllib.parse import urlparse
@@ -9,6 +10,7 @@ import httpx
 
 from app.core.config import Settings
 from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
+from app.crawlers.live_public import fetch_quora_public_posts
 from app.crawlers.serp_client import fetch_serpapi_results, parse_relative_or_iso_date
 from app.models.enums import Platform
 
@@ -25,6 +27,7 @@ class QuoraCrawler(BaseCrawler):
         *,
         settings: Settings | None = None,
         http_client: httpx.AsyncClient | None = None,
+        public_fallback: bool = False,
         rate_limit_delay: float | None = None,
         max_retries: int | None = None,
         backoff_base_seconds: float = 1.0,
@@ -36,6 +39,7 @@ class QuoraCrawler(BaseCrawler):
             backoff_base_seconds=backoff_base_seconds,
         )
         self._http_client = http_client
+        self.public_fallback = public_fallback
 
     def is_configured(self) -> bool:
         return bool(self.settings.SERP_API_KEY and self.settings.SERP_API_KEY.strip())
@@ -81,6 +85,14 @@ class QuoraCrawler(BaseCrawler):
 
     async def search(self, keyword: str, limit: int = 50) -> list[RawPost]:
         if not self.is_configured():
+            if self.public_fallback:
+                await asyncio.sleep(0.15)
+                return await fetch_quora_public_posts(
+                    keyword,
+                    limit=limit,
+                    user_agent=self.user_agent,
+                    http_client=self._http_client,
+                )
             logger.warning("SERP_API_KEY missing; skipping Quora public search")
             raise CrawlerCredentialsMissingError(
                 "SERP_API_KEY not configured for Quora public discovery."

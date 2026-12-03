@@ -22,8 +22,9 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { MOTION_SPRING_SNAPPY } from "@/lib/motion";
-import type { CloudProvider, KeywordRead, Platform } from "@/lib/types";
+import type { CloudProvider, FetchMode, KeywordRead, Platform } from "@/lib/types";
 import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
+import { LiveFetchConsole } from "@/components/crawler/LiveFetchConsole";
 import {
   CloudBadge,
   CrawlerRunStatusBadge,
@@ -217,6 +218,7 @@ export default function CrawlerSettingsPage() {
     REDDIT: true,
   });
   const [maxPosts, setMaxPosts] = useState<number>(50);
+  const [fetchMode, setFetchMode] = useState<FetchMode>("auto");
   const [runScope, setRunScope] = useState<"ALL" | Platform>("ALL");
 
   // Add keyword state
@@ -271,6 +273,7 @@ export default function CrawlerSettingsPage() {
       QUORA: s.enabled_platforms.QUORA ?? true,
       REDDIT: s.enabled_platforms.REDDIT ?? true,
     });
+    setFetchMode(s.fetch_mode ?? "auto");
     setMaxPosts(s.max_posts_per_run);
   }, [settingsQuery.data]);
 
@@ -299,6 +302,7 @@ export default function CrawlerSettingsPage() {
       return api.updateCrawlerSettings({
         frequency: effectiveFrequency,
         enabled_platforms: enabledPlatforms,
+        fetch_mode: fetchMode,
         max_posts_per_run: maxPosts,
       });
     },
@@ -523,11 +527,26 @@ export default function CrawlerSettingsPage() {
             {settingsQuery.isLoading ? (
               <Skeleton className="h-5 w-20 rounded-full" />
             ) : (
-              data?.demo_mode && (
-                <Badge className="border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300">
-                  DEMO_MODE
-                </Badge>
-              )
+              <>
+                {data?.demo_mode ? (
+                  <Badge className="border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300">
+                    DEMO_MODE
+                  </Badge>
+                ) : (
+                  <Badge className="border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">
+                    LIVE FETCHING
+                  </Badge>
+                )}
+                {data?.llm_mode && (
+                  <Badge className="border-border bg-muted/70 text-muted-foreground">
+                    {data.llm_mode === "api_key"
+                      ? "AI: LLM Key"
+                      : data.llm_mode === "heuristic_fallback"
+                        ? "AI: Heuristic Ready"
+                        : "AI: Demo"}
+                  </Badge>
+                )}
+              </>
             )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -592,6 +611,12 @@ export default function CrawlerSettingsPage() {
         </>
       ) : (
         <>
+          <LiveFetchConsole
+            effectiveMode={data.effective_fetch_mode ?? (data.demo_mode ? "demo" : "live")}
+            platformStatus={data.platform_status}
+            targetPlatforms={runScope === "ALL" ? undefined : [runScope]}
+          />
+
       {/* Schedule + Per-Platform Toggles */}
       <div className="grid gap-4 lg:grid-cols-12">
         <Card className="min-w-0 lg:col-span-6">
@@ -605,6 +630,44 @@ export default function CrawlerSettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div>
+              <span
+                id="fetch-mode-label"
+                className="mb-1.5 block text-xs font-medium text-foreground"
+              >
+                Discovery Source Mode
+              </span>
+              <div
+                role="radiogroup"
+                aria-labelledby="fetch-mode-label"
+                className="grid grid-cols-3 gap-1 rounded-[10px] border border-border/80 bg-muted/60 p-1"
+              >
+                {[
+                  { value: "auto" as FetchMode, label: "Auto (Env)" },
+                  { value: "live" as FetchMode, label: "Live Public Web" },
+                  { value: "demo" as FetchMode, label: "Demo Simulation" },
+                ].map((opt) => {
+                  const active = fetchMode === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setFetchMode(opt.value)}
+                      className={cn(
+                        "flex min-h-[44px] items-center justify-center rounded-lg px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:h-8",
+                        active
+                          ? "border border-primary/25 bg-card text-primary shadow-xs dark:text-teal-200"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div>
               <span
                 id="crawl-frequency-label"
@@ -742,18 +805,25 @@ export default function CrawlerSettingsPage() {
                       />
                       <PlatformIcon platform={platform} showLabel />
                       {capability && (
-                        <Badge
-                          className={cn(
-                            "text-[10px] uppercase",
-                            capability.mode === "live"
-                              ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
-                              : capability.mode === "demo"
-                                ? "border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300"
-                                : "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                        <>
+                          <Badge
+                            className={cn(
+                              "text-[10px] uppercase",
+                              capability.mode === "live"
+                                ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                                : capability.mode === "demo"
+                                  ? "border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300"
+                                  : "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                            )}
+                          >
+                            {capability.mode}
+                          </Badge>
+                          {capability.source_engine && (
+                            <span className="rounded-md bg-background/90 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              {capability.source_engine.replace(/_/g, " ")}
+                            </span>
                           )}
-                        >
-                          {capability.mode}
-                        </Badge>
+                        </>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">

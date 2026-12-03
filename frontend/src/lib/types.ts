@@ -102,15 +102,21 @@ export interface KeywordUpdatePayload {
   is_active?: boolean;
 }
 
+export type FetchMode = "auto" | "live" | "demo";
+export type EffectiveFetchMode = "live" | "demo";
+export type LlmMode = "api_key" | "heuristic_fallback" | "demo";
+
 export interface PlatformCapability {
   configured: boolean;
   mode: "demo" | "live" | "limited";
   hint: string;
+  source_engine?: string;
 }
 
 export interface CrawlerSettingsUpdatePayload {
   frequency?: string;
   enabled_platforms?: Record<string, boolean>;
+  fetch_mode?: FetchMode;
   max_posts_per_run?: number;
 }
 
@@ -146,13 +152,74 @@ export interface CrawlerSettingsWithKeywordsRead {
   id: number;
   frequency: string;
   enabled_platforms: Record<string, boolean>;
+  fetch_mode?: FetchMode;
   max_posts_per_run: number;
   last_run_at: string | null;
   next_run_at: string | null;
   updated_at: string;
   demo_mode: boolean;
+  effective_fetch_mode?: EffectiveFetchMode;
+  public_live_fallback?: boolean;
+  llm_mode?: LlmMode;
   platform_status: Record<string, PlatformCapability>;
   keywords: KeywordRead[];
+}
+
+export interface AsyncCrawlerRunResponse {
+  started: boolean;
+  status: "running";
+  active_platforms: string[];
+  mode: EffectiveFetchMode;
+}
+
+export interface CrawlerStreamEvent {
+  event: string;
+  timestamp?: string;
+  mode?: string;
+  public_fallback?: boolean;
+  platforms?: string[];
+  triggered_by?: string;
+  platform?: string;
+  run_id?: number;
+  keyword_count?: number;
+  keyword?: string;
+  raw_count?: number;
+  total_collected?: number;
+  status?: string;
+  posts_fetched?: number;
+  leads_created?: number;
+  duplicates_skipped?: number;
+  filtered_out?: number;
+  total_fetched?: number;
+  total_created?: number;
+  total_duplicates?: number;
+  active_platforms?: string[];
+  recent_events?: CrawlerStreamEvent[];
+  error?: string | null;
+  error_message?: string | null;
+}
+
+export interface PipelineImportResult {
+  platform: Platform;
+  fetched: number;
+  filtered_out: number;
+  duplicates: number;
+  created: number;
+  errors: number;
+}
+
+export interface LeadImportItemPayload {
+  url: string;
+  text: string;
+  platform?: Platform;
+  author_name?: string | null;
+  author_handle?: string | null;
+  posted_at?: string | null;
+}
+
+export interface LeadImportJsonPayload {
+  platform?: Platform;
+  items: LeadImportItemPayload[];
 }
 
 export interface DailyTrendPoint {

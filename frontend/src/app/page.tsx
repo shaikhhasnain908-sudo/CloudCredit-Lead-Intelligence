@@ -24,6 +24,7 @@ import {
   PlatformIcon,
   ScoreBadge,
 } from "@/components/shared/Badges";
+import { LiveFetchConsole } from "@/components/crawler/LiveFetchConsole";
 import { DateRangePicker } from "@/components/shared/DateRangePicker";
 import { KpiCard } from "@/components/shared/KpiCard";
 import { EmptyState, ErrorState } from "@/components/shared/States";
@@ -105,6 +106,7 @@ export default function DashboardPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [greetingLabel, setGreetingLabel] = useState("Welcome back, Admin");
   const [formattedToday, setFormattedToday] = useState("");
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
 
   useEffect(() => {
     const now = new Date();
@@ -127,12 +129,18 @@ export default function DashboardPage() {
   const statsQuery = useQuery({
     queryKey: ["stats", { dateFrom, dateTo }],
     queryFn: () => api.getStats({ date_from: dateFrom, date_to: dateTo }),
+    refetchInterval: autoSyncEnabled ? 15_000 : false,
+  });
+
+  const settingsSummaryQuery = useQuery({
+    queryKey: ["crawler-settings"],
+    queryFn: () => api.getCrawlerSettings(),
   });
 
   const crawlerStatusQuery = useQuery({
     queryKey: ["crawler-status"],
     queryFn: () => api.getCrawlerStatus(),
-    refetchInterval: 15_000,
+    refetchInterval: autoSyncEnabled ? 15_000 : false,
   });
 
   const hotLeadsQuery = useQuery({
@@ -146,11 +154,13 @@ export default function DashboardPage() {
         sort_order: "desc",
         limit: 6,
       }),
+    refetchInterval: autoSyncEnabled ? 15_000 : false,
   });
 
   const recentRunsQuery = useQuery({
     queryKey: ["crawler-runs", { limit: 6 }],
     queryFn: () => api.getCrawlerRuns(6, 0),
+    refetchInterval: autoSyncEnabled ? 15_000 : false,
   });
 
   const runCrawlerMutation = useMutation({
@@ -260,6 +270,13 @@ export default function DashboardPage() {
         />
       ) : (
         <>
+          <LiveFetchConsole
+            effectiveMode={settingsSummaryQuery.data?.effective_fetch_mode ?? (settingsSummaryQuery.data?.demo_mode ? "demo" : "live")}
+            platformStatus={settingsSummaryQuery.data?.platform_status}
+            autoRefreshEnabled={autoSyncEnabled}
+            onToggleAutoRefresh={setAutoSyncEnabled}
+          />
+
           {/* 6 KPI Cards: 1 col (320-479px), 2 cols (480-1023px), 3-6 cols (>=1024px) */}
           <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <KpiCard

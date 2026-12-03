@@ -8,10 +8,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from app.core.config import get_settings
 from app.crawlers.base import RawPost
 from app.models.enums import CloudProvider, LeadScore
 from app.services.cloud_classifier import CloudClassifier
-from app.services.llm_provider import BaseLLMProvider, get_llm_adapter
+from app.services.llm_provider import BaseLLMProvider, MockLLMAdapter, get_llm_adapter
 from app.services.prompts import (
     LEAD_EXTRACTION_SYSTEM_PROMPT,
     PROMPT_VERSION,
@@ -86,7 +87,23 @@ class AILeadExtractor:
         scorer: LeadScorer | None = None,
         max_retries: int = 3,
     ) -> None:
-        self.llm = llm or get_llm_adapter()
+        if llm is not None:
+            self.llm = llm
+            self._extraction_engine = llm.provider_name
+        else:
+            cfg = get_settings()
+            if cfg.DEMO_MODE:
+                self.llm = get_llm_adapter(cfg)
+                self._extraction_engine = self.llm.provider_name
+            elif not (cfg.active_llm_api_key and cfg.active_llm_api_key.strip()):
+                logger.info(
+                    "LLM API key not set in live mode; falling back to heuristic extractor"
+                )
+                self.llm = MockLLMAdapter()
+                self._extraction_engine = "heuristic_no_api_key"
+            else:
+                self.llm = get_llm_adapter(cfg)
+                self._extraction_engine = self.llm.provider_name
         self.cloud_classifier = cloud_classifier or CloudClassifier()
         self.scorer = scorer or LeadScorer()
         self.max_retries = max(1, max_retries)
@@ -195,7 +212,7 @@ class AILeadExtractor:
 
         audit_payload: dict[str, Any] = {
             "prompt_version": PROMPT_VERSION,
-            "provider": self.llm.provider_name,
+            "provider": self._extraction_engine,
             "attempt": attempt_used,
             "raw_response": parsed_dict,
             "rule_cloud_crosscheck": [p.value for p in reconciled_providers],

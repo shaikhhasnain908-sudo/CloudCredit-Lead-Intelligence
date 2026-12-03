@@ -17,7 +17,7 @@ from app.schemas.settings import (
     CrawlerSettingsWithKeywordsRead,
     PlatformCapability,
 )
-from app.services.scheduler import get_crawler_scheduler
+from app.services.scheduler import get_crawler_scheduler, resolve_fetch_mode
 
 router = APIRouter(
     prefix="/settings",
@@ -33,8 +33,9 @@ def _get_or_seed_settings(db: Session) -> CrawlerSettings:
     return row
 
 
-def _build_platform_status() -> dict[str, PlatformCapability]:
+def _build_platform_status(settings_row: CrawlerSettings) -> dict[str, PlatformCapability]:
     cfg = get_settings()
+    effective_mode, use_public_fallback = resolve_fetch_mode(cfg, settings_row)
     has_reddit = bool(
         cfg.REDDIT_CLIENT_ID
         and cfg.REDDIT_CLIENT_ID.strip()
@@ -43,63 +44,78 @@ def _build_platform_status() -> dict[str, PlatformCapability]:
     )
     has_serp = bool(cfg.SERP_API_KEY and cfg.SERP_API_KEY.strip())
 
-    if cfg.DEMO_MODE:
+    if effective_mode == "demo":
         return {
             "LINKEDIN": PlatformCapability(
-                configured=has_serp,
+                configured=True,
                 mode="demo",
+                source_engine="mock",
                 hint=(
-                    "Running in DEMO_MODE (deterministic mock posts). SerpAPI key also configured."
-                    if has_serp
-                    else "API key missing — running in DEMO_MODE (manual CSV/JSON import also supported)."
+                    "Demo Simulation mode active (deterministic sample leads). "
+                    "Switch Fetch Mode to Live Fetching to pull public web discussions."
                 ),
             ),
             "QUORA": PlatformCapability(
-                configured=has_serp,
+                configured=True,
                 mode="demo",
+                source_engine="mock",
                 hint=(
-                    "Running in DEMO_MODE (deterministic mock posts). SerpAPI key also configured."
-                    if has_serp
-                    else "API key missing — running in DEMO_MODE."
+                    "Demo Simulation mode active (deterministic sample leads). "
+                    "Switch Fetch Mode to Live Fetching to query live Quora threads."
                 ),
             ),
             "REDDIT": PlatformCapability(
-                configured=has_reddit,
+                configured=True,
                 mode="demo",
+                source_engine="mock",
                 hint=(
-                    "Running in DEMO_MODE (deterministic mock posts). Reddit PRAW keys also configured."
-                    if has_reddit
-                    else "API key missing — running in DEMO_MODE."
+                    "Demo Simulation mode active (deterministic sample leads). "
+                    "Switch Fetch Mode to Live Fetching for live Arctic Shift/PullPush search."
                 ),
             ),
         }
 
     return {
         "LINKEDIN": PlatformCapability(
-            configured=has_serp,
-            mode="live" if has_serp else "limited",
+            configured=has_serp or use_public_fallback,
+            mode="live" if (has_serp or use_public_fallback) else "limited",
+            source_engine="serpapi" if has_serp else ("google_news_rss" if use_public_fallback else "none"),
             hint=(
-                "SerpAPI public LinkedIn search configured (plus manual CSV/JSON import)."
+                "Live SerpAPI public LinkedIn search configured (+ manual CSV/JSON import)."
                 if has_serp
-                else "SERP_API_KEY missing — automated search skipped; use manual CSV/JSON import."
+                else (
+                    "Live Public Google News RSS (site:linkedin.com/posts) active (+ manual CSV/JSON import)."
+                    if use_public_fallback
+                    else "SERP_API_KEY missing — automated search skipped; use manual CSV/JSON import."
+                )
             ),
         ),
         "QUORA": PlatformCapability(
-            configured=has_serp,
-            mode="live" if has_serp else "limited",
+            configured=has_serp or use_public_fallback,
+            mode="live" if (has_serp or use_public_fallback) else "limited",
+            source_engine="serpapi" if has_serp else ("google_news_rss" if use_public_fallback else "none"),
             hint=(
-                "SerpAPI public Quora search configured."
+                "Live SerpAPI public Quora search configured."
                 if has_serp
-                else "SERP_API_KEY missing — live Quora crawl will be skipped."
+                else (
+                    "Live Public Google News RSS (site:quora.com) fetching active (zero-key)."
+                    if use_public_fallback
+                    else "SERP_API_KEY missing — live Quora crawl will be skipped."
+                )
             ),
         ),
         "REDDIT": PlatformCapability(
-            configured=has_reddit,
-            mode="live" if has_reddit else "limited",
+            configured=has_reddit or use_public_fallback,
+            mode="live" if (has_reddit or use_public_fallback) else "limited",
+            source_engine="praw" if has_reddit else ("arctic_shift_pullpush" if use_public_fallback else "none"),
             hint=(
                 "Official Reddit API (PRAW) credentials configured."
                 if has_reddit
-                else "REDDIT_CLIENT_ID / SECRET missing — live Reddit crawl will be skipped."
+                else (
+                    "Live Public Arctic Shift + PullPush Reddit JSON search active (zero-key)."
+                    if use_public_fallback
+                    else "REDDIT_CLIENT_ID / SECRET missing — live Reddit crawl will be skipped."
+                )
             ),
         ),
     }
@@ -109,17 +125,28 @@ def _build_full_settings_response(
     db: Session, settings_row: CrawlerSettings
 ) -> CrawlerSettingsWithKeywordsRead:
     cfg = get_settings()
+    effective_mode, use_public_fallback = resolve_fetch_mode(cfg, settings_row)
+    has_llm_key = bool(cfg.active_llm_api_key and cfg.active_llm_api_key.strip())
+    llm_mode = (
+        "demo"
+        if effective_mode == "demo"
+        else ("api_key" if has_llm_key else "heuristic_fallback")
+    )
     keywords = list(db.scalars(select(Keyword).order_by(Keyword.id.asc())).all())
     return CrawlerSettingsWithKeywordsRead(
         id=settings_row.id,
         frequency=settings_row.frequency,
         enabled_platforms=settings_row.enabled_platforms,
+        fetch_mode=settings_row.fetch_mode or "auto",
         max_posts_per_run=settings_row.max_posts_per_run,
         last_run_at=settings_row.last_run_at,
         next_run_at=settings_row.next_run_at,
         updated_at=settings_row.updated_at,
-        demo_mode=cfg.DEMO_MODE,
-        platform_status=_build_platform_status(),
+        demo_mode=(effective_mode == "demo"),
+        effective_fetch_mode=effective_mode,
+        public_live_fallback=use_public_fallback,
+        llm_mode=llm_mode,
+        platform_status=_build_platform_status(settings_row),
         keywords=[KeywordRead.model_validate(k) for k in keywords],
     )
 
@@ -156,6 +183,8 @@ def update_crawler_settings(
         merged = dict(settings_row.enabled_platforms or {})
         merged.update(payload.enabled_platforms)
         settings_row.enabled_platforms = merged
+    if payload.fetch_mode is not None:
+        settings_row.fetch_mode = payload.fetch_mode
     if payload.max_posts_per_run is not None:
         settings_row.max_posts_per_run = payload.max_posts_per_run
 

@@ -7,7 +7,7 @@ import uuid
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from app.api import api_router
 from app.core.config import get_settings
@@ -34,6 +34,15 @@ async def lifespan(_: FastAPI):
     engine = get_engine()
     inspector = inspect(engine)
     if inspector.has_table("users"):
+        if inspector.has_table("crawler_settings"):
+            cols = {col["name"] for col in inspector.get_columns("crawler_settings")}
+            if "fetch_mode" not in cols:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE crawler_settings ADD COLUMN fetch_mode VARCHAR(16) NOT NULL DEFAULT 'auto'"
+                        )
+                    )
         session_factory = get_session_factory()
         with session_factory() as db:
             seed_admin_user(db)
@@ -41,6 +50,9 @@ async def lifespan(_: FastAPI):
                 seed_default_crawler_settings(db)
             if inspector.has_table("keywords"):
                 seed_default_keywords(db)
+                from app.services.keyword_engine import KeywordEngine
+
+                KeywordEngine.ensure_prd_keywords(db)
         if inspector.has_table("crawler_settings"):
             scheduler.start()
     else:

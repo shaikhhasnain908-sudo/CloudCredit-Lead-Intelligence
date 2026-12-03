@@ -1,6 +1,10 @@
 """Crawler orchestration, run history, and live status router (protected)."""
 
-from fastapi import APIRouter, Body, Depends, Query
+import asyncio
+import json
+
+from fastapi import APIRouter, Body, Depends, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -31,7 +35,73 @@ async def trigger_manual_crawler_run(
     """Run the discovery crawler immediately for all enabled or specified platforms."""
     scheduler = get_crawler_scheduler()
     platforms = payload.platforms if payload is not None else None
-    return await scheduler.run_crawl(platforms=platforms, triggered_by="manual")
+    mode = payload.mode if payload is not None else None
+    return await scheduler.run_crawl(platforms=platforms, mode=mode, triggered_by="manual")
+
+
+@router.post("/run-async", status_code=202, summary="Start an asynchronous background crawler run")
+async def trigger_async_crawler_run(
+    payload: CrawlerTriggerRequest | None = Body(default=None),
+) -> dict[str, object]:
+    """Kick off the crawler in the background and return immediately so clients stream progress."""
+    scheduler = get_crawler_scheduler()
+    platforms = payload.platforms if payload is not None else None
+    mode = payload.mode if payload is not None else None
+    active_platforms, resolved_mode = scheduler.start_background_crawl(
+        platforms=platforms,
+        mode=mode,
+        triggered_by="manual",
+    )
+    return {
+        "started": True,
+        "status": "running",
+        "active_platforms": active_platforms,
+        "mode": resolved_mode,
+    }
+
+
+@router.get("/stream", summary="Real-time SSE stream of live fetching progress events")
+async def stream_crawler_events(
+    request: Request,
+    once: bool = Query(default=False, description="Close after sending initial snapshot (for quick probes/tests)"),
+) -> StreamingResponse:
+    """Stream Server-Sent Events for live crawler progress and keyword extraction."""
+    scheduler = get_crawler_scheduler()
+
+    async def event_generator():
+        queue = scheduler.subscribe()
+        try:
+            snapshot = {
+                "event": "snapshot",
+                "status": "running" if scheduler.is_running else "idle",
+                "active_platforms": scheduler.active_platforms,
+                "recent_events": scheduler.recent_events(),
+            }
+            yield f"event: snapshot\ndata: {json.dumps(snapshot)}\n\n"
+            if once:
+                return
+
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    ev_name = str(item.get("event") or "message")
+                    yield f"event: {ev_name}\ndata: {json.dumps(item)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        finally:
+            scheduler.unsubscribe(queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/runs", response_model=CrawlerRunListResponse, summary="List paginated crawler runs")

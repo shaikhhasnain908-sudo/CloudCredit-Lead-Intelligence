@@ -20,9 +20,11 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Loader2,
+  RefreshCw,
   Rows3,
   Search,
   SlidersHorizontal,
+  Upload,
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -78,6 +80,11 @@ const LeadDetailDrawer = dynamic(
   { ssr: false }
 );
 
+const LeadImportModal = dynamic(
+  () => import("@/components/leads/LeadImportModal").then((m) => m.LeadImportModal),
+  { ssr: false }
+);
+
 function isoDaysAgo(days: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() - days);
@@ -120,6 +127,8 @@ function LeadsPageInner() {
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [compactDensity, setCompactDensity] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<"csv" | "xlsx" | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
   const [bulkStatus, setBulkStatus] = useState<LeadStatus>("QUALIFIED");
 
   // Mobile/Tablet filter bottom sheet state
@@ -197,6 +206,7 @@ function LeadsPageInner() {
   const leadsQuery = useQuery({
     queryKey: ["leads", filters],
     queryFn: () => api.getLeads(filters),
+    refetchInterval: autoSyncEnabled ? 15_000 : false,
   });
 
   const keywordsQuery = useQuery({
@@ -658,8 +668,36 @@ function LeadsPageInner() {
           </p>
         </div>
 
-        {/* Unified Export Split Button */}
-        <div className="inline-flex w-full items-stretch rounded-[10px] shadow-sm sm:w-auto sm:shrink-0">
+        {/* Header Actions: Live Auto-Sync, Import CSV/JSON, Export CSV/Excel */}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={autoSyncEnabled}
+            onClick={() => setAutoSyncEnabled((v) => !v)}
+            className="min-h-[44px] flex-1 sm:flex-initial md:min-h-0 md:h-9"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", autoSyncEnabled && "text-primary")}
+              aria-hidden="true"
+            />
+            <span>{autoSyncEnabled ? "Live Sync: On" : "Live Sync: Off"}</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setImportModalOpen(true)}
+            className="min-h-[44px] flex-1 sm:flex-initial md:min-h-0 md:h-9"
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Import</span>
+          </Button>
+
+          {/* Unified Export Split Button */}
+          <div className="inline-flex w-full items-stretch rounded-[10px] shadow-sm sm:w-auto sm:shrink-0">
           <Button
             type="button"
             size="sm"
@@ -712,6 +750,7 @@ function LeadsPageInner() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         </div>
       </div>
 
@@ -1417,6 +1456,17 @@ function LeadsPageInner() {
           open={drawerOpen}
           onOpenChange={setDrawerOpen}
           onUpdated={(updated) => setSelectedLead(updated)}
+        />
+      )}
+
+      {importModalOpen && (
+        <LeadImportModal
+          open={importModalOpen}
+          onOpenChange={setImportModalOpen}
+          onImported={() => {
+            queryClient.invalidateQueries({ queryKey: ["leads"] });
+            queryClient.invalidateQueries({ queryKey: ["stats"] });
+          }}
         />
       )}
     </div>

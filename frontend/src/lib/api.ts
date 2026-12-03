@@ -1,16 +1,21 @@
 import type {
+  AsyncCrawlerRunResponse,
   CrawlerRunListResponse,
   CrawlerRunRead,
   CrawlerSettingsUpdatePayload,
   CrawlerSettingsWithKeywordsRead,
   CrawlerStatusResponse,
+  CrawlerStreamEvent,
+  FetchMode,
   KeywordCreatePayload,
   KeywordRead,
   KeywordUpdatePayload,
   LeadFilters,
+  LeadImportJsonPayload,
   LeadListResponse,
   LeadRead,
   LeadUpdatePayload,
+  PipelineImportResult,
   Platform,
   StatsSummary,
   TokenResponse,
@@ -216,10 +221,129 @@ export const api = {
     return apiFetch<CrawlerRunListResponse>(`/crawler/runs?limit=${limit}&offset=${offset}`);
   },
 
-  async triggerCrawlerRun(platforms?: Platform[]): Promise<CrawlerRunRead[]> {
+  async triggerCrawlerRun(platforms?: Platform[], mode?: FetchMode): Promise<CrawlerRunRead[]> {
+    const body: Record<string, unknown> = {};
+    if (platforms?.length) body.platforms = platforms;
+    if (mode) body.mode = mode;
     return apiFetch<CrawlerRunRead[]>("/crawler/run", {
       method: "POST",
-      body: JSON.stringify(platforms ? { platforms } : {}),
+      body: JSON.stringify(body),
+    });
+  },
+
+  async triggerAsyncCrawlerRun(
+    platforms?: Platform[],
+    mode?: FetchMode
+  ): Promise<AsyncCrawlerRunResponse> {
+    const body: Record<string, unknown> = {};
+    if (platforms?.length) body.platforms = platforms;
+    if (mode) body.mode = mode;
+    return apiFetch<AsyncCrawlerRunResponse>("/crawler/run-async", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  async subscribeCrawlerStream({
+    onEvent,
+    onError,
+    signal,
+  }: {
+    onEvent: (event: CrawlerStreamEvent) => void;
+    onError?: (err: unknown) => void;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    const token = getStoredToken();
+    const response = await fetch(`${API_BASE_URL}/crawler/stream`, {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      signal,
+    });
+
+    if (response.status === 401) {
+      clearStoredToken();
+      unauthorizedHandler?.();
+      throw await parseErrorResponse(response);
+    }
+
+    if (!response.ok || !response.body) {
+      throw await parseErrorResponse(response);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split("\n\n");
+        buffer = blocks.pop() ?? "";
+        for (const block of blocks) {
+          if (!block.trim() || block.startsWith(":")) continue;
+          const lines = block.split("\n");
+          let eventType = "message";
+          const dataLines: string[] = [];
+          for (const rawLine of lines) {
+            const line = rawLine.replace(/\r$/, "");
+            if (line.startsWith("event:")) {
+              eventType = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) continue;
+          try {
+            const parsed = JSON.parse(dataLines.join("\n")) as CrawlerStreamEvent;
+            onEvent({ ...parsed, event: parsed.event || eventType });
+          } catch {
+            // ignore partial/non-JSON frame
+          }
+        }
+      }
+    } catch (err) {
+      if (!signal?.aborted) {
+        onError?.(err);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  },
+
+  async importLeadsCsv(file: File, platform: Platform = "LINKEDIN"): Promise<PipelineImportResult> {
+    const token = getStoredToken();
+    const form = new FormData();
+    form.append("platform", platform);
+    form.append("file", file);
+
+    const response = await fetch(`${API_BASE_URL}/leads/import`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+
+    if (response.status === 401) {
+      clearStoredToken();
+      unauthorizedHandler?.();
+      throw await parseErrorResponse(response);
+    }
+
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+
+    return (await response.json()) as PipelineImportResult;
+  },
+
+  async importLeadsJson(payload: LeadImportJsonPayload): Promise<PipelineImportResult> {
+    return apiFetch<PipelineImportResult>("/leads/import", {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 

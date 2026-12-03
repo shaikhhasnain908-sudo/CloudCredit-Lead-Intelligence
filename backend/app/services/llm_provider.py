@@ -185,7 +185,7 @@ class MockLLMAdapter(BaseLLMProvider):
     def _extract_company_from_text(text: str) -> str | None:
         patterns = (
             r"\b(?:at|from|building|founder\s+of|cto\s+at|ceo\s+at)\s+([A-Z][A-Za-z0-9&-]{2,}(?:\s+[A-Z][A-Za-z0-9&-]{1,}){0,2})",
-            r"\bmy\s+(?:startup|company)\s+([A-Z][A-Za-z0-9&-]{2,}(?:\s+[A-Z][A-Za-z0-9&-]{1,}){0,2})",
+            r"\b(?:my|our)\s+(?:startup|company|saas|platform)\s+([A-Z][A-Za-z0-9&-]{2,}(?:\s+[A-Z][A-Za-z0-9&-]{1,}){0,2})",
         )
         for pattern in patterns:
             match = re.search(pattern, text)

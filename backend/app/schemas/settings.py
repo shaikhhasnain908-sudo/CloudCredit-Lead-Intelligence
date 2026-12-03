@@ -15,11 +15,13 @@ class PlatformCapability(BaseModel):
     configured: bool
     mode: Literal["demo", "live", "limited"]
     hint: str
+    source_engine: str = "mock"
 
 
 class CrawlerSettingsUpdate(BaseModel):
     frequency: str | None = Field(default=None, min_length=2, max_length=64)
     enabled_platforms: dict[str, bool] | None = None
+    fetch_mode: Literal["auto", "live", "demo"] | None = None
     max_posts_per_run: int | None = Field(default=None, ge=1, le=500)
 
     @field_validator("frequency")
@@ -54,6 +56,7 @@ class CrawlerSettingsRead(BaseModel):
     id: int
     frequency: str
     enabled_platforms: dict[str, bool]
+    fetch_mode: Literal["auto", "live", "demo"] = "auto"
     max_posts_per_run: int
     last_run_at: datetime | None
     next_run_at: datetime | None
@@ -62,5 +65,8 @@ class CrawlerSettingsRead(BaseModel):
 
 class CrawlerSettingsWithKeywordsRead(CrawlerSettingsRead):
     demo_mode: bool
+    effective_fetch_mode: Literal["live", "demo"] = "demo"
+    public_live_fallback: bool = False
+    llm_mode: Literal["api_key", "heuristic_fallback", "demo"] = "demo"
     platform_status: dict[str, PlatformCapability]
     keywords: list[KeywordRead]

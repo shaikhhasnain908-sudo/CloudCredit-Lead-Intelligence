@@ -9,6 +9,7 @@ import praw
 
 from app.core.config import Settings
 from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
+from app.crawlers.live_public import fetch_reddit_public_posts
 from app.models.enums import Platform
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ class RedditCrawler(BaseCrawler):
         *,
         settings: Settings | None = None,
         reddit_client: Any = None,
+        public_fallback: bool = False,
         rate_limit_delay: float | None = None,
         max_retries: int | None = None,
         backoff_base_seconds: float = 1.0,
@@ -49,6 +51,7 @@ class RedditCrawler(BaseCrawler):
             user_agent=(settings.REDDIT_USER_AGENT if settings else None),
         )
         self._reddit_client = reddit_client
+        self.public_fallback = public_fallback
         self.user_agent = self.settings.REDDIT_USER_AGENT or self.user_agent
 
     def is_configured(self) -> bool:
@@ -168,7 +171,15 @@ class RedditCrawler(BaseCrawler):
         return results
 
     async def search(self, keyword: str, limit: int = 50) -> list[RawPost]:
-        """Search site-wide Reddit ('all') and targeted cloud/startup subreddits."""
+        """Search Reddit via official PRAW credentials or zero-key Arctic Shift/PullPush fallback."""
+        if not self.is_configured():
+            if self.public_fallback:
+                await asyncio.sleep(0.15)
+                return await fetch_reddit_public_posts(
+                    keyword,
+                    limit=limit,
+                    user_agent=self.user_agent,
+                )
         client = self._get_client()
         scopes = ("all",) + TARGET_SUBREDDITS
         per_scope_limit = max(3, min(15, max(1, limit // len(scopes)) + 2))
