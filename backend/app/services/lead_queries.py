@@ -1,7 +1,7 @@
 """Shared server-side filtering, sorting, and statistics queries for leads."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from fastapi import Query
@@ -47,6 +47,7 @@ class LeadFilterParams:
     cloud_provider: CloudProvider | None = None
     score: LeadScore | None = None
     status: LeadStatus | None = None
+    posted_within_hours: int | None = None
 
 
 def get_lead_filter_params(
@@ -59,6 +60,12 @@ def get_lead_filter_params(
     cloud_provider: CloudProvider | None = Query(default=None),
     score: LeadScore | None = Query(default=None),
     status: LeadStatus | None = Query(default=None),
+    posted_within_hours: int | None = Query(
+        default=None,
+        ge=1,
+        le=720,
+        description="Restrict to posts published or discovered within the last N hours (e.g. 24)",
+    ),
 ) -> LeadFilterParams:
     """FastAPI dependency parsing shared lead filter query parameters."""
     text_query = (q or search or "").strip() or None
@@ -71,6 +78,7 @@ def get_lead_filter_params(
         cloud_provider=cloud_provider,
         score=score,
         status=status,
+        posted_within_hours=posted_within_hours,
     )
 
 
@@ -90,6 +98,14 @@ def apply_lead_filters(stmt: Select[Any], filters: LeadFilterParams) -> Select[A
         stmt = stmt.where(Lead.date_found >= filters.date_from)
     if filters.date_to is not None:
         stmt = stmt.where(Lead.date_found <= filters.date_to)
+    if filters.posted_within_hours is not None:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=filters.posted_within_hours)
+        stmt = stmt.where(
+            or_(
+                Lead.date_posted >= cutoff,
+                (Lead.date_posted.is_(None)) & (Lead.date_found >= cutoff),
+            )
+        )
     if filters.q is not None:
         pattern = f"%{filters.q}%"
         stmt = stmt.where(

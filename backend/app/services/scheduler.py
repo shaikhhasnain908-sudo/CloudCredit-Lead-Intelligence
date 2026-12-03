@@ -465,6 +465,7 @@ class CrawlerScheduler:
                     db=db,
                     keywords=active_keywords,
                     extractor=extractor,
+                    max_post_age_hours=24.0 if effective_mode == "live" else None,
                 )
                 run_row = db.get(CrawlerRun, run_id)
                 assert run_row is not None

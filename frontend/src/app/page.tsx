@@ -149,6 +149,7 @@ export default function DashboardPage() {
     queryFn: () =>
       api.getLeads({
         score: leadFeedScope === "HOT" ? "HOT" : undefined,
+        posted_within_hours: leadFeedScope === "ALL" ? 24 : undefined,
         date_from: dateFrom,
         date_to: dateTo,
         sort_by: "date_found",
@@ -398,7 +399,7 @@ export default function DashboardPage() {
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  All Latest
+                  All Latest (24h)
                 </button>
                 <button
                   type="button"
@@ -413,7 +414,7 @@ export default function DashboardPage() {
                 </button>
               </div>
               <Link
-                href={leadFeedScope === "HOT" ? "/leads?score=HOT" : "/leads"}
+                href={leadFeedScope === "HOT" ? "/leads?score=HOT" : "/leads?posted_within_hours=24"}
                 className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-teal-300 md:min-h-0"
               >
                 {leadFeedScope === "HOT" ? "View all Hot" : "View all Leads"}

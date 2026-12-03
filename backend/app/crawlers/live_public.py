@@ -9,7 +9,7 @@ Uses public endpoints that work without API keys or browser automation:
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import html
 import logging
@@ -37,9 +37,12 @@ PUBLIC_SUBREDDITS: tuple[str, ...] = (
     "azure",
 )
 
-# Short circuit-breakers avoid hammering upstream APIs when rate-limited (422/429)
+# Short circuit-breakers and 24h snapshot cache keep real-time fetching fast and rate-limit safe
 _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
+_ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
+_CACHE_TTL_SECONDS: float = 45.0
+MAX_LIVE_POST_AGE_HOURS: float = 24.0
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -144,26 +147,52 @@ def _extract_reddit_item(item: dict, *, source_name: str, kind: str = "submissio
     )
 
 
+def _is_within_last_hours(dt: datetime | None, max_age_hours: float = MAX_LIVE_POST_AGE_HOURS) -> bool:
+    """Strictly allow only posts published within the last `max_age_hours` (default 24h)."""
+    if dt is None:
+        return False
+    aware = dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    age = now - aware
+    return timedelta(minutes=-10) <= age <= timedelta(hours=max_age_hours)
+
+
+def _matches_live_keyword(text: str, keyword: str) -> bool:
+    """Check whether a live <24h post mentions the target keyword or core cloud/credit tokens."""
+    lowered = text.lower()
+    cleaned_kw = keyword.strip().lower()
+    if cleaned_kw and cleaned_kw in lowered:
+        return True
+    tokens = [t for t in re.findall(r"[a-z0-9]+", cleaned_kw) if len(t) >= 3 and t not in {"for", "and", "the", "program", "support"}]
+    if not tokens:
+        return False
+    matched_tokens = sum(1 for tok in tokens if tok in lowered)
+    if matched_tokens >= min(2, len(tokens)):
+        return True
+    return "credit" in lowered and any(c in lowered for c in ("aws", "gcp", "google cloud", "azure", "startup", "activate", "cloud"))
+
+
 def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
-    """Pick 2-3 highest-signal subreddits for a keyword to minimize rate-limit pressure."""
+    """Pick highest-signal cloud & startup subreddits for a keyword."""
     lower = keyword.lower()
     if "google" in lower or "gcp" in lower:
-        return ("googlecloud", "startups", "SaaS")
+        return ("googlecloud", "startups", "SaaS", "LocalLLaMA")
     if "azure" in lower or "microsoft" in lower:
-        return ("azure", "startups", "SaaS")
+        return ("azure", "startups", "SaaS", "devops")
     if "aws" in lower:
-        return ("aws", "startups", "SaaS")
-    return ("startups", "SaaS", "aws")
+        return ("aws", "startups", "SaaS", "Entrepreneur")
+    return ("startups", "SaaS", "aws", "azure", "googlecloud", "indiehackers")
 
 
 async def fetch_reddit_public_posts(
     keyword: str,
     *,
     limit: int = 20,
+    max_age_hours: float = MAX_LIVE_POST_AGE_HOURS,
     user_agent: str = "CloudCreditLeadIntelligence/0.1",
     http_client: httpx.AsyncClient | None = None,
 ) -> list[RawPost]:
-    """Fetch live Reddit posts via Arctic Shift + PullPush without API keys."""
+    """Fetch live Reddit posts strictly within `max_age_hours` (24h) without API keys."""
     global _ARCTIC_COOLDOWN_UNTIL, _PULLPUSH_COOLDOWN_UNTIL
 
     if limit <= 0:
@@ -175,50 +204,72 @@ async def fetch_reddit_public_posts(
     queries = _build_reddit_query_variants(keyword)
     q = queries[0]
     target_subs = _select_subreddits_for_keyword(keyword)
+    cutoff_epoch = int((datetime.now(timezone.utc) - timedelta(hours=max_age_hours)).timestamp())
 
     owns_client = http_client is None
-    client = http_client or httpx.AsyncClient(timeout=6.0, follow_redirects=True)
+    client = http_client or httpx.AsyncClient(timeout=8.0, follow_redirects=True)
     try:
-        per_sub_limit = max(3, min(10, limit))
-        now = time.monotonic()
+        mono_now = time.monotonic()
 
-        if now >= _ARCTIC_COOLDOWN_UNTIL:
+        if mono_now >= _ARCTIC_COOLDOWN_UNTIL:
             for sub in target_subs:
                 if len(collected) >= limit:
                     break
-                try:
-                    resp = await client.get(
-                        ARCTIC_SHIFT_URL,
-                        params={"subreddit": sub, "query": q, "limit": per_sub_limit},
-                        headers=headers,
-                    )
-                    if resp.status_code in {422, 429}:
-                        _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 60.0
-                        logger.info(
-                            "Arctic Shift rate/timeout cooldown triggered; switching to PullPush",
-                            extra={"status": resp.status_code, "subreddit": sub, "query": q},
-                        )
-                        break
-                    if resp.status_code != 200:
-                        continue
-                    rows = resp.json().get("data", [])
-                    for item in rows:
-                        if not isinstance(item, dict):
-                            continue
-                        post = _extract_reddit_item(item, source_name="arctic_shift", kind="submission")
-                        if post is None or post.url in seen_urls:
-                            continue
-                        seen_urls.add(post.url)
-                        collected.append(post)
-                        if len(collected) >= limit:
-                            break
-                except Exception as exc:
-                    logger.debug(
-                        "Arctic Shift lookup error",
-                        extra={"subreddit": sub, "query": q, "error": str(exc)},
-                    )
 
-        # Secondary PullPush lookup (submission first, comment only if submission yielded 0)
+                cached = _ARCTIC_SUB_CACHE.get(sub) if http_client is None else None
+                sub_posts: list[RawPost] | None = None
+                if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
+                    sub_posts = cached[1]
+
+                if sub_posts is None:
+                    sub_posts = []
+                    # Fetch recent <24h posts WITHOUT full-text `query=` to avoid Arctic Shift 422 Timeout
+                    for api_url, kind in (
+                        (ARCTIC_SHIFT_URL, "submission"),
+                        ("https://arctic-shift.photon-reddit.com/api/comments/search", "comment"),
+                    ):
+                        try:
+                            resp = await client.get(
+                                api_url,
+                                params={"subreddit": sub, "after": cutoff_epoch, "limit": 50},
+                                headers=headers,
+                            )
+                            if resp.status_code in {422, 429}:
+                                _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 45.0
+                                logger.info(
+                                    "Arctic Shift cooldown triggered",
+                                    extra={"status": resp.status_code, "subreddit": sub},
+                                )
+                                break
+                            if resp.status_code != 200:
+                                continue
+                            for item in resp.json().get("data", []):
+                                if not isinstance(item, dict):
+                                    continue
+                                post = _extract_reddit_item(item, source_name="arctic_shift", kind=kind)
+                                if post is not None and _is_within_last_hours(post.posted_at, max_age_hours):
+                                    sub_posts.append(post)
+                        except Exception as exc:
+                            logger.debug(
+                                "Arctic Shift lookup error",
+                                extra={"subreddit": sub, "kind": kind, "error": str(exc)},
+                            )
+                    if http_client is None and sub_posts:
+                        _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), sub_posts)
+
+                for post in sub_posts:
+                    if post.url in seen_urls:
+                        continue
+                    if not _is_within_last_hours(post.posted_at, max_age_hours):
+                        continue
+                    if not _matches_live_keyword(post.text, keyword):
+                        continue
+                    seen_urls.add(post.url)
+                    collected.append(post)
+                    if len(collected) >= limit:
+                        break
+
+        # Secondary PullPush lookup restricted strictly to `after=cutoff_epoch` (last 24h)
         if len(collected) < limit and time.monotonic() >= _PULLPUSH_COOLDOWN_UNTIL:
             remaining = limit - len(collected)
             endpoints = [(PULLPUSH_SUBMISSIONS_URL, "submission")]
@@ -232,7 +283,12 @@ async def fetch_reddit_public_posts(
                 try:
                     resp = await client.get(
                         endpoint,
-                        params={"q": q, "size": min(12, remaining + 2), "sort": "desc"},
+                        params={
+                            "q": q,
+                            "after": cutoff_epoch,
+                            "size": min(15, remaining + 3),
+                            "sort": "desc",
+                        },
                         headers=headers,
                         timeout=7.0,
                     )
@@ -247,6 +303,8 @@ async def fetch_reddit_public_posts(
                             continue
                         post = _extract_reddit_item(item, source_name="pullpush", kind=kind)
                         if post is None or post.url in seen_urls:
+                            continue
+                        if not _is_within_last_hours(post.posted_at, max_age_hours):
                             continue
                         seen_urls.add(post.url)
                         collected.append(post)
@@ -328,21 +386,33 @@ async def fetch_quora_public_posts(
     keyword: str,
     *,
     limit: int = 20,
+    max_age_hours: float = MAX_LIVE_POST_AGE_HOURS,
     user_agent: str = "CloudCreditLeadIntelligence/0.1",
     http_client: httpx.AsyncClient | None = None,
 ) -> list[RawPost]:
-    """Fetch public Quora discussions indexed in Google News RSS without API keys."""
+    """Fetch public Quora discussions published within the last `max_age_hours` (24h)."""
     if limit <= 0:
         return []
 
-    query = f'site:quora.com "{keyword.strip()}"'
+    query = f'site:quora.com "{keyword.strip()}" when:1d'
     rss_items = await _fetch_google_news_rss(
         query, limit=limit, user_agent=user_agent, http_client=http_client
     )
+    if not rss_items:
+        rss_items = await _fetch_google_news_rss(
+            f"site:quora.com {keyword.strip()} when:1d",
+            limit=limit,
+            user_agent=user_agent,
+            http_client=http_client,
+        )
 
     posts: list[RawPost] = []
     seen_urls: set[str] = set()
     for item in rss_items:
+        posted_at = _parse_rss_pubdate(item["pub_date"])
+        if not _is_within_last_hours(posted_at, max_age_hours):
+            continue
+
         title = item["title"] or ""
         desc = item["description"] or ""
         source_url = (item["source_url"] or "").lower()
@@ -369,8 +439,8 @@ async def fetch_quora_public_posts(
                 author_name=None,
                 author_handle=None,
                 text=text[:3000],
-                posted_at=_parse_rss_pubdate(item["pub_date"]),
-                metadata={"source": "google_news_rss", "site": "quora.com"},
+                posted_at=posted_at,
+                metadata={"source": "google_news_rss", "site": "quora.com", "window": "24h"},
             )
         )
         if len(posts) >= limit:
@@ -393,21 +463,33 @@ async def fetch_linkedin_public_posts(
     keyword: str,
     *,
     limit: int = 20,
+    max_age_hours: float = MAX_LIVE_POST_AGE_HOURS,
     user_agent: str = "CloudCreditLeadIntelligence/0.1",
     http_client: httpx.AsyncClient | None = None,
 ) -> list[RawPost]:
-    """Fetch public LinkedIn posts/pulse articles indexed in Google News RSS without API keys."""
+    """Fetch public LinkedIn posts published within the last `max_age_hours` (24h)."""
     if limit <= 0:
         return []
 
-    query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}"'
+    query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
     rss_items = await _fetch_google_news_rss(
         query, limit=limit, user_agent=user_agent, http_client=http_client
     )
+    if not rss_items:
+        rss_items = await _fetch_google_news_rss(
+            f"site:linkedin.com {keyword.strip()} when:1d",
+            limit=limit,
+            user_agent=user_agent,
+            http_client=http_client,
+        )
 
     posts: list[RawPost] = []
     seen_urls: set[str] = set()
     for item in rss_items:
+        posted_at = _parse_rss_pubdate(item["pub_date"])
+        if not _is_within_last_hours(posted_at, max_age_hours):
+            continue
+
         title = item["title"] or ""
         desc = item["description"] or ""
         source_url = (item["source_url"] or "").lower()
@@ -435,8 +517,8 @@ async def fetch_linkedin_public_posts(
                 author_name=author_name,
                 author_handle=None,
                 text=text[:3000],
-                posted_at=_parse_rss_pubdate(item["pub_date"]),
-                metadata={"source": "google_news_rss", "site": "linkedin.com"},
+                posted_at=posted_at,
+                metadata={"source": "google_news_rss", "site": "linkedin.com", "window": "24h"},
             )
         )
         if len(posts) >= limit:

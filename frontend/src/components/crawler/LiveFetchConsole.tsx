@@ -83,6 +83,7 @@ export function LiveFetchConsole({
     queryKey: ["leads", "console-live-preview"],
     queryFn: () =>
       api.getLeads({
+        posted_within_hours: 24,
         sort_by: "date_found",
         sort_order: "desc",
         limit: 4,
@@ -393,9 +394,9 @@ export function LiveFetchConsole({
           {(latestLiveLeadsQuery.data?.items.length ?? 0) > 0 && (
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between text-xs font-semibold text-foreground">
-                <span>Latest Discovered Real-Time Leads</span>
+                <span>Latest Real-Time Leads (Last 24h)</span>
                 <span className="text-[11px] font-normal text-muted-foreground">
-                  Sorted by newest capture timestamp
+                  Strictly &le;24h live capture
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

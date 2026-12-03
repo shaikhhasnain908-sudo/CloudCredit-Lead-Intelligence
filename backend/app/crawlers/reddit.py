@@ -137,7 +137,7 @@ class RedditCrawler(BaseCrawler):
     def _search_subreddit_sync(self, client: Any, subreddit_name: str, keyword: str, limit: int) -> list[RawPost]:
         results: list[RawPost] = []
         subreddit = client.subreddit(subreddit_name)
-        for submission in subreddit.search(keyword, sort="new", time_filter="month", limit=limit):
+        for submission in subreddit.search(keyword, sort="new", time_filter="day", limit=limit):
             title = getattr(submission, "title", "") or ""
             selftext = getattr(submission, "selftext", "") or ""
             full_text = f"{title}\n\n{selftext}".strip() if selftext else title.strip()

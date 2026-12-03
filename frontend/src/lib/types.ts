@@ -73,6 +73,7 @@ export interface LeadFilters {
   cloud_provider?: CloudProvider | "";
   score?: LeadScore | "";
   status?: LeadStatus | "";
+  posted_within_hours?: number | "";
   sort_by?: string;
   sort_order?: "asc" | "desc";
   page?: number;

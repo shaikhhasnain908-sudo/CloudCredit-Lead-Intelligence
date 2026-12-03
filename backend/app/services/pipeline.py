@@ -1,7 +1,7 @@
 """Pipeline orchestrator: intent filter -> dedupe -> AI extraction/scoring -> DB persistence."""
 
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 
 from pydantic import BaseModel
@@ -44,6 +44,7 @@ async def process_raw_posts(
     intent_filter: IntentFilter | None = None,
     deduplicator: LeadDeduplicator | None = None,
     extractor: AILeadExtractor | None = None,
+    max_post_age_hours: float | None = None,
 ) -> PipelineResult:
     """Process raw social posts end-to-end and persist qualifying unique leads.
 
@@ -80,6 +81,19 @@ async def process_raw_posts(
 
         for post in raw_posts:
             post_platform = post.platform or target_platform
+
+            if max_post_age_hours is not None:
+                if post.posted_at is None:
+                    filtered_out += 1
+                    continue
+                aware_dt = (
+                    post.posted_at
+                    if post.posted_at.tzinfo is not None
+                    else post.posted_at.replace(tzinfo=timezone.utc)
+                )
+                if (datetime.now(timezone.utc) - aware_dt) > timedelta(hours=max_post_age_hours):
+                    filtered_out += 1
+                    continue
 
             # Stage 1: rule-based keyword + buyer intent pre-filter
             stage1 = filter_svc.evaluate_stage1(post.text, active_keywords)

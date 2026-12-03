@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 
 from fastapi.testclient import TestClient
 import httpx
@@ -49,9 +50,13 @@ def test_prd_seed_keywords_include_all_seven_objectives() -> None:
 
 
 async def test_live_reddit_arctic_shift_and_pullpush_fetchers() -> None:
+    now = datetime.now(timezone.utc)
+    recent_ts = int((now - timedelta(hours=2)).timestamp())
+    stale_ts = int((now - timedelta(days=8)).timestamp())
+
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
-        if "arctic-shift.photon-reddit.com" in url:
+        if "arctic-shift.photon-reddit.com/api/posts/search" in url:
             if request.url.params.get("subreddit") == "startups":
                 return httpx.Response(
                     200,
@@ -64,8 +69,17 @@ async def test_live_reddit_arctic_shift_and_pullpush_fetchers() -> None:
                                 "title": "Need AWS Activate program credits for our AI SaaS",
                                 "selftext": "We are burning $4k/mo on EC2 GPUs and looking for AWS startup credits.",
                                 "permalink": "/r/startups/comments/abc123/aws_activate/",
-                                "created_utc": 1733200000,
-                            }
+                                "created_utc": recent_ts,
+                            },
+                            {
+                                "id": "old888",
+                                "subreddit": "startups",
+                                "author": "old_user",
+                                "title": "Old 8-day AWS startup credits question",
+                                "selftext": "Should be rejected by strict 24h filter.",
+                                "permalink": "/r/startups/comments/old888/old_post/",
+                                "created_utc": stale_ts,
+                            },
                         ]
                     },
                 )
@@ -83,7 +97,7 @@ async def test_live_reddit_arctic_shift_and_pullpush_fetchers() -> None:
                             "title": "How to get Google Cloud credits or AWS credits bootstrapped?",
                             "selftext": "Running out of credits next week.",
                             "permalink": "/r/aws/comments/xyz999/gcp_aws_credits/",
-                            "created_utc": 1733210000,
+                            "created_utc": recent_ts,
                         }
                     ]
                 },
@@ -98,35 +112,53 @@ async def test_live_reddit_arctic_shift_and_pullpush_fetchers() -> None:
     assert posts[0].author_handle == "u/founder_r"
     assert "arctic_shift" == posts[0].metadata["source"]
     assert "pullpush" == posts[1].metadata["source"]
-    assert posts[0].posted_at is not None
+    assert all("old888" not in p.url for p in posts)
 
 
 async def test_live_quora_and_linkedin_google_news_rss_and_spam_filter() -> None:
-    quora_rss = """<?xml version="1.0" encoding="UTF-8"?>
+    now = datetime.now(timezone.utc)
+    recent_pub = format_datetime(now - timedelta(hours=3))
+    stale_pub = format_datetime(now - timedelta(days=14))
+
+    quora_rss = f"""<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel>
       <item>
         <title>How can our startup apply for AWS Activate program credits? - Quora</title>
         <link>https://news.google.com/rss/articles/quora-legit-1</link>
-        <pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate>
+        <pubDate>{recent_pub}</pubDate>
         <description>Looking for AWS credits for early-stage SaaS founders - Quora</description>
         <source url="https://www.quora.com">Quora</source>
       </item>
       <item>
         <title>Buy AWS Account – Get Instant Access to Cloud Computing - Quora</title>
         <link>https://news.google.com/rss/articles/quora-spam-2</link>
-        <pubDate>Tue, 01 Dec 2026 09:00:00 GMT</pubDate>
+        <pubDate>{recent_pub}</pubDate>
         <description>Buy AWS Account cheap - Quora</description>
+        <source url="https://www.quora.com">Quora</source>
+      </item>
+      <item>
+        <title>Stale 14-day Quora AWS credits thread - Quora</title>
+        <link>https://news.google.com/rss/articles/quora-stale-3</link>
+        <pubDate>{stale_pub}</pubDate>
+        <description>Looking for AWS credits two weeks ago - Quora</description>
         <source url="https://www.quora.com">Quora</source>
       </item>
     </channel></rss>"""
 
-    linkedin_rss = """<?xml version="1.0" encoding="UTF-8"?>
+    linkedin_rss = f"""<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel>
       <item>
         <title>Priya Nair posted on LinkedIn: Seeking Microsoft Azure credits for AI startup</title>
         <link>https://news.google.com/rss/articles/li-legit-1</link>
-        <pubDate>Tue, 01 Dec 2026 12:30:00 GMT</pubDate>
+        <pubDate>{recent_pub}</pubDate>
         <description>We need Microsoft Azure credits for GPU training cluster.</description>
+        <source url="https://www.linkedin.com">LinkedIn</source>
+      </item>
+      <item>
+        <title>Old LinkedIn post from 2 weeks ago</title>
+        <link>https://news.google.com/rss/articles/li-stale-2</link>
+        <pubDate>{stale_pub}</pubDate>
+        <description>Seeking Azure credits long ago.</description>
         <source url="https://www.linkedin.com">LinkedIn</source>
       </item>
     </channel></rss>"""

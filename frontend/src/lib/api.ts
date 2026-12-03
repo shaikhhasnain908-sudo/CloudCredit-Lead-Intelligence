@@ -145,7 +145,7 @@ export const api = {
     return apiFetch<UserRead>("/auth/me");
   },
 
-  async getStats(filters: Pick<LeadFilters, "date_from" | "date_to" | "platform" | "cloud_provider" | "score" | "status" | "keyword" | "q"> = {}): Promise<StatsSummary> {
+  async getStats(filters: Pick<LeadFilters, "date_from" | "date_to" | "platform" | "cloud_provider" | "score" | "status" | "keyword" | "q" | "posted_within_hours"> = {}): Promise<StatsSummary> {
     const qs = buildQueryString({
       q: filters.q,
       platform: filters.platform,
@@ -155,6 +155,7 @@ export const api = {
       cloud_provider: filters.cloud_provider,
       score: filters.score,
       status: filters.status,
+      posted_within_hours: filters.posted_within_hours,
     });
     return apiFetch<StatsSummary>(`/stats${qs}`);
   },
@@ -169,6 +170,7 @@ export const api = {
       cloud_provider: filters.cloud_provider,
       score: filters.score,
       status: filters.status,
+      posted_within_hours: filters.posted_within_hours,
       sort_by: filters.sort_by,
       sort_order: filters.sort_order,
       page: filters.page,
@@ -379,6 +381,7 @@ export const api = {
       cloud_provider: filters.cloud_provider,
       score: filters.score,
       status: filters.status,
+      posted_within_hours: filters.posted_within_hours,
       sort_by: filters.sort_by,
       sort_order: filters.sort_order,
     });

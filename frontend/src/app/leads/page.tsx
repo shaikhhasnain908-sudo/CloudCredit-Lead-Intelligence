@@ -13,8 +13,12 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   ArrowUpDown,
   ChevronDown,
+  Clock,
   Columns3,
   Download,
   ExternalLink,
@@ -100,6 +104,7 @@ function LeadsPageInner() {
   const isTablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
   const isDesktopOrTablet = useMediaQuery("(min-width: 768px)");
   const userCustomizedColsRef = useRef(false);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Read filters cleanly from URL search params
   const filters: LeadFilters = useMemo(
@@ -112,6 +117,7 @@ function LeadsPageInner() {
       cloud_provider: (searchParams.get("cloud_provider") as CloudProvider | "") ?? "",
       score: (searchParams.get("score") as LeadScore | "") ?? "",
       status: (searchParams.get("status") as LeadStatus | "") ?? "",
+      posted_within_hours: Number(searchParams.get("posted_within_hours") ?? "") || "",
       sort_by: searchParams.get("sort_by") ?? "date_found",
       sort_order: (searchParams.get("sort_order") as "asc" | "desc") ?? "desc",
       page: Math.max(1, Number(searchParams.get("page") ?? "1") || 1),
@@ -548,6 +554,13 @@ function LeadsPageInner() {
         onRemove: () => updateUrlParams({ date_from: "", date_to: "" }),
       });
     }
+    if (filters.posted_within_hours) {
+      chips.push({
+        key: "posted_within_hours",
+        label: `Last ${filters.posted_within_hours}h Only`,
+        onRemove: () => updateUrlParams({ posted_within_hours: "" }),
+      });
+    }
     return chips;
   }, [filters, updateUrlParams]);
 
@@ -777,6 +790,21 @@ function LeadsPageInner() {
             <div className="flex items-center gap-2">
               <Button
                 type="button"
+                variant={filters.posted_within_hours === 24 ? "default" : "outline"}
+                aria-pressed={filters.posted_within_hours === 24}
+                onClick={() =>
+                  updateUrlParams({
+                    posted_within_hours: filters.posted_within_hours === 24 ? "" : 24,
+                  })
+                }
+                className="min-h-[44px] flex-1 justify-center gap-1.5 sm:flex-initial"
+              >
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                <span>Last 24h</span>
+              </Button>
+
+              <Button
+                type="button"
                 variant="outline"
                 onClick={openFiltersSheet}
                 className="min-h-[44px] flex-1 justify-center gap-2 sm:flex-initial"
@@ -892,6 +920,22 @@ function LeadsPageInner() {
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
             <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <Button
+                type="button"
+                variant={filters.posted_within_hours === 24 ? "default" : "outline"}
+                size="sm"
+                aria-pressed={filters.posted_within_hours === 24}
+                onClick={() =>
+                  updateUrlParams({
+                    posted_within_hours: filters.posted_within_hours === 24 ? "" : 24,
+                  })
+                }
+                className="h-8 gap-1.5 text-xs"
+              >
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                Last 24h Only
+              </Button>
+
               <DateRangePicker
                 dateFrom={filters.date_from}
                 dateTo={filters.date_to}
@@ -1081,26 +1125,58 @@ function LeadsPageInner() {
           </div>
           )}
 
-          {/* Tablet & Desktop Table (>=768px) with sticky first column */}
+          {/* Tablet & Desktop Table (>=768px) with sticky header & sticky first column + smooth 2D scrolling */}
           {isDesktopOrTablet && (
-          <Card className="hidden min-w-0 overflow-hidden md:block">
+          <Card className="hidden min-w-0 overflow-clip md:block">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground">
+              <span>Scroll vertically &amp; horizontally through {tableData.length} visible lead(s)</span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Scroll table left"
+                  onClick={() =>
+                    tableScrollRef.current?.scrollBy({ left: -280, behavior: "smooth" })
+                  }
+                  className="min-h-[44px] min-w-[44px] px-2.5 text-xs lg:min-h-0 lg:min-w-0 lg:h-7 lg:px-2"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Left
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Scroll table right"
+                  onClick={() =>
+                    tableScrollRef.current?.scrollBy({ left: 280, behavior: "smooth" })
+                  }
+                  className="min-h-[44px] min-w-[44px] px-2.5 text-xs lg:min-h-0 lg:min-w-0 lg:h-7 lg:px-2"
+                >
+                  Right
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
             <div
+              ref={tableScrollRef}
               tabIndex={0}
               role="region"
               aria-label="Discovered leads table"
-              className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="relative max-h-[65dvh] min-h-[340px] w-full overflow-auto overscroll-contain touch-pan-x touch-pan-y scroll-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-border/80 bg-muted/55 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <thead className="sticky top-0 z-30 border-b border-border/80 bg-muted/95 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
                       {headerGroup.headers.map((header, idx) => (
                         <th
                           key={header.id}
                           className={cn(
-                            "whitespace-nowrap px-3 py-3 font-semibold",
+                            "whitespace-nowrap bg-muted/95 px-3 py-3 font-semibold",
                             idx === 0 &&
-                              "sticky left-0 z-20 bg-muted/95 backdrop-blur shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.45)]"
+                              "sticky left-0 top-0 z-40 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.45)]"
                           )}
                         >
                           {header.isPlaceholder
@@ -1201,6 +1277,22 @@ function LeadsPageInner() {
                   className="min-h-[44px] md:min-h-0 md:h-8"
                 >
                   Next
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Scroll back to top"
+                  onClick={() => {
+                    tableScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }}
+                  className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 lg:h-8"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">Top</span>
                 </Button>
               </div>
             </div>
