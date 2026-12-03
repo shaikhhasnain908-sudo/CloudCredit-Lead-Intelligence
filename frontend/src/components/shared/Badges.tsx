@@ -1,4 +1,4 @@
-import { Flame, Snowflake, Sun } from "lucide-react";
+import { Cloud } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type {
@@ -14,11 +14,11 @@ export function ScoreBadge({ score, className }: { score: LeadScore; className?:
     return (
       <Badge
         className={cn(
-          "border-rose-500/30 bg-rose-500/10 font-semibold text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300",
+          "border-red-500/25 bg-red-500/10 font-semibold text-red-700 dark:border-red-400/25 dark:bg-red-400/15 dark:text-red-300",
           className
         )}
       >
-        <Flame className="h-3 w-3" aria-hidden="true" />
+        <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-400" aria-hidden="true" />
         HOT
       </Badge>
     );
@@ -27,11 +27,14 @@ export function ScoreBadge({ score, className }: { score: LeadScore; className?:
     return (
       <Badge
         className={cn(
-          "border-amber-500/30 bg-amber-500/10 font-semibold text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300",
+          "border-amber-500/25 bg-amber-500/10 font-semibold text-amber-800 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-200",
           className
         )}
       >
-        <Sun className="h-3 w-3" aria-hidden="true" />
+        <span
+          className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400"
+          aria-hidden="true"
+        />
         WARM
       </Badge>
     );
@@ -39,11 +42,14 @@ export function ScoreBadge({ score, className }: { score: LeadScore; className?:
   return (
     <Badge
       className={cn(
-        "border-sky-500/30 bg-sky-500/10 font-semibold text-sky-700 dark:border-slate-600/60 dark:bg-sky-500/10 dark:text-sky-300",
+        "border-blue-500/25 bg-blue-500/10 font-semibold text-blue-700 dark:border-blue-400/25 dark:bg-blue-400/15 dark:text-blue-300",
         className
       )}
     >
-      <Snowflake className="h-3 w-3" aria-hidden="true" />
+      <span
+        className="h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400"
+        aria-hidden="true"
+      />
       COLD
     </Badge>
   );
@@ -57,12 +63,17 @@ export function CloudBadge({
   className?: string;
 }) {
   const styles: Record<CloudProvider, string> = {
-    AWS: "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-300",
-    GCP: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-blue-300",
+    AWS: "border-orange-500/25 bg-orange-500/10 text-amber-800 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-amber-200",
+    GCP: "border-blue-500/25 bg-blue-500/10 text-blue-700 dark:border-blue-400/25 dark:bg-blue-400/15 dark:text-blue-300",
     AZURE:
-      "border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300",
+      "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300",
   };
-  return <Badge className={cn("font-mono text-[11px]", styles[provider], className)}>{provider}</Badge>;
+  return (
+    <Badge className={cn("font-mono text-[11px]", styles[provider], className)}>
+      <Cloud className="h-2.5 w-2.5 shrink-0 opacity-80" aria-hidden="true" />
+      {provider}
+    </Badge>
+  );
 }
 
 export function CloudBadgesList({ providers }: { providers: CloudProvider[] }) {
@@ -91,11 +102,11 @@ export function PlatformIcon({
   };
 
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", className)}>
+    <span className={cn("inline-flex items-center gap-2 text-xs font-medium", className)}>
       {platform === "LINKEDIN" && (
         <span
           aria-hidden="true"
-          className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#0A66C2]/15 text-[#0A66C2] dark:bg-[#0A66C2]/25 dark:text-sky-300"
+          className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-border/80 bg-muted/80 text-[#0A66C2] dark:text-sky-300"
         >
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current">
             <path d="M19 3A2 2 0 0 1 21 5V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19V5A2 2 0 0 1 5 3H19M18.5 18.5V13.2A3.26 3.26 0 0 0 15.24 9.94C14.39 9.94 13.4 10.46 12.92 11.24V10.13H10.13V18.5H12.92V13.57C12.92 12.8 13.54 12.17 14.31 12.17A1.4 1.4 0 0 1 15.71 13.57V18.5H18.5M6.88 8.56A1.68 1.68 0 0 0 8.56 6.88C8.56 5.95 7.81 5.19 6.88 5.19A1.69 1.69 0 0 0 5.19 6.88C5.19 7.81 5.95 8.56 6.88 8.56M8.27 18.5V10.13H5.5V18.5H8.27Z" />
@@ -105,7 +116,7 @@ export function PlatformIcon({
       {platform === "REDDIT" && (
         <span
           aria-hidden="true"
-          className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#FF4500]/15 text-[#FF4500] dark:bg-[#FF4500]/20 dark:text-orange-300"
+          className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-border/80 bg-muted/80 text-[#D93A00] dark:text-orange-300"
         >
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current">
             <path d="M14.5 15.41C13.84 16.07 12.57 16.12 12 16.12C11.43 16.12 10.16 16.07 9.5 15.41C9.3 15.21 8.98 15.21 8.79 15.41C8.59 15.61 8.59 15.92 8.79 16.12C9.68 17 11.34 17.12 12 17.12C12.66 17.12 14.32 17 15.21 16.12C15.41 15.92 15.41 15.61 15.21 15.41C15.02 15.21 14.7 15.21 14.5 15.41M9.67 11.5A1.17 1.17 0 1 0 10.84 12.67A1.17 1.17 0 0 0 9.67 11.5M14.33 11.5A1.17 1.17 0 1 0 15.5 12.67A1.17 1.17 0 0 0 14.33 11.5M22 12A10 10 0 0 1 12 22A10 10 0 0 1 2 12A10 10 0 0 1 12 2A10 10 0 0 1 22 12M18.67 12C18.67 11.17 18 10.5 17.17 10.5C16.77 10.5 16.41 10.66 16.14 10.92C15.13 10.19 13.75 9.72 12.22 9.67L12.89 6.53L15.07 7A1.05 1.05 0 1 0 15.27 6L12.69 5.45C12.43 5.39 12.16 5.56 12.1 5.83L11.35 9.35C9.79 9.4 8.39 9.87 7.36 10.61C7.09 10.35 6.73 10.19 6.33 10.19C5.5 10.19 4.83 10.86 4.83 11.69C4.83 12.3 5.19 12.82 5.71 13.06C5.69 13.24 5.67 13.43 5.67 13.62C5.67 16.04 8.5 18 12 18C15.5 18 18.33 16.04 18.33 13.62C18.33 13.44 18.31 13.26 18.29 13.08C18.53 12.8 18.67 12.42 18.67 12Z" />
@@ -115,7 +126,7 @@ export function PlatformIcon({
       {platform === "QUORA" && (
         <span
           aria-hidden="true"
-          className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-[#B92B27]/15 text-[11px] font-bold text-[#B92B27] dark:bg-[#B92B27]/25 dark:text-rose-300"
+          className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-border/80 bg-muted/80 text-[11px] font-bold text-[#B92B27] dark:text-rose-300"
         >
           Q
         </span>
@@ -131,23 +142,39 @@ export function PlatformIcon({
 
 export function StatusBadge({ status, className }: { status: LeadStatus; className?: string }) {
   const styles: Record<LeadStatus, string> = {
-    NEW: "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
-    CONTACTED: "border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
-    QUALIFIED: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    DISCARDED: "border-slate-400/40 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+    NEW: "border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/30 dark:text-teal-300",
+    CONTACTED: "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:border-sky-400/25 dark:text-sky-300",
+    QUALIFIED:
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:text-emerald-300",
+    DISCARDED:
+      "border-slate-400/35 bg-slate-500/10 text-slate-700 dark:border-slate-500/35 dark:text-slate-300",
   };
   return <Badge className={cn(styles[status], className)}>{status}</Badge>;
 }
 
 export function CrawlerRunStatusBadge({ status }: { status: CrawlerRunStatus }) {
   const styles: Record<CrawlerRunStatus, string> = {
-    SUCCESS: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    COMPLETED: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-    RUNNING: "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
-    PENDING: "border-slate-400/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
-    PARTIAL: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-    SKIPPED: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-    FAILED: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    SUCCESS:
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:text-emerald-300",
+    COMPLETED:
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:text-emerald-300",
+    RUNNING:
+      "border-primary/30 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/30 dark:text-teal-300",
+    PENDING:
+      "border-slate-400/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+    PARTIAL:
+      "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-200",
+    SKIPPED:
+      "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-200",
+    FAILED:
+      "border-red-500/25 bg-red-500/10 text-red-700 dark:border-red-400/25 dark:text-red-300",
   };
-  return <Badge className={styles[status]}>{status}</Badge>;
+  return (
+    <Badge className={styles[status]}>
+      {status === "RUNNING" && (
+        <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" aria-hidden="true" />
+      )}
+      {status}
+    </Badge>
+  );
 }

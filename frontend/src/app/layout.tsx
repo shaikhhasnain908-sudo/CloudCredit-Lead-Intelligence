@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { AppProviders } from "@/components/providers";
+import { MotionRoot } from "@/components/MotionRoot";
 import { AppShell } from "@/components/layout/AppShell";
 import "./globals.css";
 
@@ -98,8 +99,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F8FAFC" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B1120" },
+    { media: "(prefers-color-scheme: light)", color: "#F6F8FB" },
+    { media: "(prefers-color-scheme: dark)", color: "#0A1020" },
   ],
 };
 
@@ -115,9 +116,11 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-dvh font-sans antialiased">
-        <AppProviders>
-          <AppShell>{children}</AppShell>
-        </AppProviders>
+        <MotionRoot>
+          <AppProviders>
+            <AppShell>{children}</AppShell>
+          </AppProviders>
+        </MotionRoot>
       </body>
     </html>
   );

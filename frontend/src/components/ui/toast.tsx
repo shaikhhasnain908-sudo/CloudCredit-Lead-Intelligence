@@ -1,7 +1,9 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useState } from "react";
+import { AnimatePresence, m } from "framer-motion";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { MOTION_TRANSITION_FAST } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 type ToastVariant = "success" | "error" | "info";
@@ -50,24 +52,29 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         aria-live="polite"
         className="pointer-events-none fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-0 z-[60] flex w-full max-w-sm flex-col gap-2 px-4 sm:right-4 sm:px-0 md:bottom-4"
       >
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className={cn(
-              "pointer-events-auto flex items-start gap-3 rounded-xl border bg-card p-3.5 text-card-foreground shadow-xl transition-all duration-150 ease-out",
-              item.variant === "success" && "border-emerald-500/30",
-              item.variant === "error" && "border-rose-500/40",
-              item.variant === "info" && "border-border"
-            )}
-          >
+        <AnimatePresence initial={false}>
+          {items.map((item) => (
+            <m.div
+              key={item.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={MOTION_TRANSITION_FAST}
+              className={cn(
+                "pointer-events-auto flex items-start gap-3 rounded-xl border bg-card/95 p-3.5 text-card-foreground shadow-xl backdrop-blur-md",
+                item.variant === "success" && "border-emerald-500/35",
+                item.variant === "error" && "border-rose-500/45",
+                item.variant === "info" && "border-primary/30"
+              )}
+            >
               {item.variant === "success" && (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               )}
               {item.variant === "error" && (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
               )}
               {item.variant === "info" && (
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary dark:text-indigo-300" />
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary dark:text-teal-300" />
               )}
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{item.title}</p>
@@ -79,12 +86,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => dismiss(item.id)}
-                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground md:min-h-0 md:min-w-0 md:p-1"
+                className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:min-h-0 md:min-w-0 md:p-1"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
-            </div>
+            </m.div>
           ))}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

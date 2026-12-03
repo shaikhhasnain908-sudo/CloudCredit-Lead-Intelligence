@@ -1,4 +1,4 @@
-import { AlertTriangle, Inbox, RefreshCw } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,11 +15,15 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <Card className="flex flex-col items-center justify-center px-4 py-10 text-center sm:px-6 sm:py-14">
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-        <Inbox className="h-6 w-6" aria-hidden="true" />
+    <Card className="flex flex-col items-center justify-center px-4 py-12 text-center sm:px-6 sm:py-14">
+      <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/20 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/25 dark:text-teal-300">
+        <svg viewBox="0 0 32 32" className="h-7 w-7" fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="10" stroke="currentColor" strokeWidth="1.75" strokeOpacity="0.3" />
+          <circle cx="16" cy="16" r="5" stroke="currentColor" strokeWidth="1.75" />
+          <circle cx="22.5" cy="9.5" r="2" fill="currentColor" />
+        </svg>
       </div>
-      <h3 className="mt-4 text-base font-semibold text-foreground">{title}</h3>
+      <h2 className="mt-4 text-base font-semibold tracking-tight text-foreground">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">{description}</p>
       {actionLabel && onAction && (
         <Button variant="outline" size="sm" className="mt-5" onClick={onAction}>
@@ -41,10 +45,10 @@ export function ErrorState({
 }) {
   return (
     <Card className="flex flex-col items-center justify-center border-rose-500/30 px-4 py-10 text-center sm:px-6 sm:py-12">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500/10 text-rose-500">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400">
         <AlertTriangle className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h3 className="mt-3 text-base font-semibold text-foreground">{title}</h3>
+      <h2 className="mt-3 text-base font-semibold tracking-tight text-foreground">{title}</h2>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">{description}</p>
       {onRetry && (
         <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
@@ -63,8 +67,8 @@ export function TableSkeleton({ rows = 8 }: { rows?: number }) {
         {Array.from({ length: Math.min(rows, 5) }).map((_, i) => (
           <Card key={i} className="space-y-3 p-4">
             <div className="flex items-center justify-between gap-2">
-              <Skeleton className="h-5 w-20" />
-              <Skeleton className="h-5 w-16" />
+              <Skeleton className="h-5 w-20 rounded-full" />
+              <Skeleton className="h-5 w-16 rounded-full" />
             </div>
             <Skeleton className="h-4 w-3/4" />
             <Skeleton className="h-4 w-full" />

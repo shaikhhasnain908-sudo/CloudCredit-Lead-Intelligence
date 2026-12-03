@@ -22,22 +22,34 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const PLATFORM_COLORS: Record<string, string> = {
+const PLATFORM_COLORS_LIGHT: Record<string, string> = {
   LINKEDIN: "#0A66C2",
-  REDDIT: "#FF4500",
+  REDDIT: "#EA580C",
   QUORA: "#B92B27",
 };
 
-const CLOUD_COLORS: Record<string, string> = {
-  AWS: "#F97316",
-  GCP: "#3B82F6",
-  AZURE: "#06B6D4",
+const PLATFORM_COLORS_DARK: Record<string, string> = {
+  LINKEDIN: "#38BDF8",
+  REDDIT: "#FB923C",
+  QUORA: "#F87171",
 };
 
-const SCORE_COLORS: Record<string, string> = {
-  HOT: "#F43F5E",
-  WARM: "#F59E0B",
-  COLD: "#38BDF8",
+const CLOUD_COLORS: Record<string, string> = {
+  AWS: "#FF9900",
+  GCP: "#4285F4",
+  AZURE: "#0EA5E9",
+};
+
+const SCORE_COLORS_LIGHT: Record<string, string> = {
+  HOT: "#DC2626",
+  WARM: "#D97706",
+  COLD: "#2563EB",
+};
+
+const SCORE_COLORS_DARK: Record<string, string> = {
+  HOT: "#F87171",
+  WARM: "#FBBF24",
+  COLD: "#60A5FA",
 };
 
 export function DashboardCharts({
@@ -57,6 +69,7 @@ export function DashboardCharts({
   const useTapTooltip = useMediaQuery("(hover: none)");
   // Stage secondary bar charts onto the next macrotask to keep initial mobile mount non-blocking (CLS = 0)
   const [showSecondaryCharts, setShowSecondaryCharts] = useState(false);
+  const [activePlatformIdx, setActivePlatformIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (isLoading || !stats) return;
@@ -73,22 +86,25 @@ export function DashboardCharts({
     height: 250,
   };
 
-  const axisColor = isDark ? "#94A3B8" : "#64748B";
-  const gridColor = isDark ? "#1E293B" : "#E2E8F0";
+  const axisColor = isDark ? "#9BA8BD" : "#4B596D";
+  const gridColor = isDark ? "#1F2A44" : "#E4E8F0";
+  const tealPrimary = isDark ? "#2DD4BF" : "#0F766E";
+  const hotStroke = isDark ? "#F87171" : "#DC2626";
   const tooltipTrigger = useTapTooltip ? "click" : "hover";
   const tooltipEscape = { x: false, y: false };
   const tooltipStyle = {
-    backgroundColor: isDark ? "#0F172A" : "#FFFFFF",
-    borderColor: isDark ? "#1E293B" : "#E2E8F0",
+    backgroundColor: isDark ? "#16213A" : "#FFFFFF",
+    borderColor: isDark ? "#2A395D" : "#E4E8F0",
     borderRadius: "0.75rem",
     fontSize: "12px",
-    color: isDark ? "#F8FAFC" : "#0F172A",
+    boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.16)",
+    color: isDark ? "#E8ECF5" : "#0F172A",
   };
   const tooltipItemStyle = {
-    color: isDark ? "#F8FAFC" : "#0F172A",
+    color: isDark ? "#E8ECF5" : "#0F172A",
   };
   const tooltipLabelStyle = {
-    color: isDark ? "#CBD5E1" : "#334155",
+    color: isDark ? "#9BA8BD" : "#4B596D",
     fontWeight: 600,
   };
 
@@ -104,23 +120,29 @@ export function DashboardCharts({
     );
   }
 
+  const platformPalette = isDark ? PLATFORM_COLORS_DARK : PLATFORM_COLORS_LIGHT;
+  const scorePalette = isDark ? SCORE_COLORS_DARK : SCORE_COLORS_LIGHT;
+
   const platformData = Object.entries(stats.by_platform).map(([name, value]) => ({
     name,
     value,
-    fill: PLATFORM_COLORS[name] ?? "#6366F1",
+    fill: platformPalette[name] ?? tealPrimary,
   }));
 
   const cloudData = Object.entries(stats.by_cloud_provider).map(([name, count]) => ({
     name,
     count,
-    fill: CLOUD_COLORS[name] ?? "#6366F1",
+    fill: CLOUD_COLORS[name] ?? tealPrimary,
   }));
 
   const scoreData = [
-    { name: "HOT", count: stats.hot_leads, fill: SCORE_COLORS.HOT },
-    { name: "WARM", count: stats.warm_leads, fill: SCORE_COLORS.WARM },
-    { name: "COLD", count: stats.cold_leads, fill: SCORE_COLORS.COLD },
+    { name: "HOT", count: stats.hot_leads, fill: scorePalette.HOT },
+    { name: "WARM", count: stats.warm_leads, fill: scorePalette.WARM },
+    { name: "COLD", count: stats.cold_leads, fill: scorePalette.COLD },
   ];
+
+  const activePlatformItem =
+    activePlatformIdx !== null ? platformData[activePlatformIdx] ?? null : null;
 
   const maxKeywordLen = isTiny ? 12 : isCompact ? 15 : 18;
   const keywordData = stats.top_keywords.slice(0, 7).map((item) => ({
@@ -158,15 +180,15 @@ export function DashboardCharts({
               >
                 <defs>
                   <linearGradient id="totalGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#6366F1" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor={tealPrimary} stopOpacity={0.32} />
+                    <stop offset="95%" stopColor={tealPrimary} stopOpacity={0.0} />
                   </linearGradient>
                   <linearGradient id="hotGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#F43F5E" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#F43F5E" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor={hotStroke} stopOpacity={0.28} />
+                    <stop offset="95%" stopColor={hotStroke} stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
+                <CartesianGrid strokeDasharray="3 4" stroke={gridColor} vertical={false} />
                 <XAxis
                   dataKey="date"
                   interval={isCompact ? "preserveStartEnd" : "preserveEnd"}
@@ -202,8 +224,9 @@ export function DashboardCharts({
                   type="monotone"
                   dataKey="count"
                   name="Total Leads"
-                  stroke={isDark ? "#6366F1" : "#4F46E5"}
-                  strokeWidth={2}
+                  stroke={tealPrimary}
+                  strokeWidth={2.25}
+                  activeDot={{ r: 5, strokeWidth: 0, fill: tealPrimary }}
                   fillOpacity={1}
                   fill="url(#totalGrad)"
                   isAnimationActive={animateCharts}
@@ -213,8 +236,9 @@ export function DashboardCharts({
                   type="monotone"
                   dataKey="hot"
                   name="Hot Leads"
-                  stroke="#F43F5E"
-                  strokeWidth={2}
+                  stroke={hotStroke}
+                  strokeWidth={2.25}
+                  activeDot={{ r: 5, strokeWidth: 0, fill: hotStroke }}
                   fillOpacity={1}
                   fill="url(#hotGrad)"
                   isAnimationActive={animateCharts}
@@ -246,20 +270,49 @@ export function DashboardCharts({
                 nameKey="name"
                 cx="50%"
                 cy="46%"
-                innerRadius={isTiny ? 42 : 56}
+                innerRadius={isTiny ? 44 : 58}
                 outerRadius={isTiny ? 66 : 84}
                 paddingAngle={3}
+                onMouseEnter={(_, idx) => setActivePlatformIdx(idx)}
+                onMouseLeave={() => setActivePlatformIdx(null)}
                 isAnimationActive={animateCharts}
                 animationDuration={250}
               >
-                {platformData.map((entry) => (
+                {platformData.map((entry, idx) => (
                   <Cell
                     key={entry.name}
                     fill={entry.fill}
+                    stroke={isDark ? "#111A2E" : "#FFFFFF"}
+                    strokeWidth={activePlatformIdx === idx ? 3 : 1.5}
+                    opacity={
+                      activePlatformIdx === null || activePlatformIdx === idx ? 1 : 0.65
+                    }
                     aria-label={`${entry.name}: ${entry.value} leads`}
                   />
                 ))}
               </Pie>
+              <text
+                x="50%"
+                y="43%"
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="fill-foreground"
+                fontSize={isTiny ? 15 : 18}
+                fontWeight={600}
+              >
+                {activePlatformItem ? activePlatformItem.value : stats.total_leads}
+              </text>
+              <text
+                x="50%"
+                y="52%"
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="fill-muted-foreground"
+                fontSize={10}
+                fontWeight={500}
+              >
+                {activePlatformItem ? activePlatformItem.name : "TOTAL"}
+              </text>
               <Tooltip
                 trigger={tooltipTrigger}
                 allowEscapeViewBox={tooltipEscape}
@@ -448,8 +501,8 @@ export function DashboardCharts({
                 <Bar
                   dataKey="count"
                   name="Leads"
-                  fill="#06B6D4"
-                  radius={[0, 6, 6, 0]}
+                  fill={tealPrimary}
+                  radius={[0, 8, 8, 0]}
                   isAnimationActive={animateCharts}
                   animationDuration={350}
                 />

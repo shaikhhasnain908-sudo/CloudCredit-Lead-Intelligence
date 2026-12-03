@@ -24,14 +24,14 @@ export function FilterChipBar({
       {chips.map((chip) => (
         <span
           key={chip.key}
-          className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-primary/25 bg-primary/10 pl-3 pr-1 text-xs font-medium text-primary dark:text-indigo-300 md:min-h-0 md:px-2.5 md:py-0.5"
+          className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-primary/25 bg-[var(--brand-primary-soft)] pl-3 pr-1 text-xs font-medium text-primary transition-colors dark:border-teal-400/30 dark:text-teal-200 md:min-h-0 md:px-2.5 md:py-0.5"
         >
           <span>{chip.label}</span>
           <button
             type="button"
             aria-label={`Remove ${chip.label} filter`}
             onClick={chip.onRemove}
-            className="touch-target inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-primary/20 md:h-auto md:w-auto md:p-0.5"
+            className="touch-target inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-primary/15 md:h-auto md:w-auto md:p-0.5"
           >
             <X className="h-3 w-3" />
           </button>

@@ -20,16 +20,16 @@ export function SheetContent({
 }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-[2px]" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm transition-opacity data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed z-50 flex w-full flex-col border-border bg-card text-card-foreground shadow-2xl focus:outline-none",
+          "fixed z-50 flex w-full flex-col border-border/80 bg-card text-card-foreground shadow-2xl transition-transform duration-200 ease-out focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
           side === "right" &&
-            "inset-y-0 right-0 max-h-dvh max-w-full border-l safe-pt safe-pb sm:max-w-xl",
+            "inset-y-0 right-0 max-h-dvh max-w-full border-l safe-pt safe-pb data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-xl",
           side === "left" &&
-            "inset-y-0 left-0 max-h-dvh max-w-[85vw] border-r safe-pt safe-pb sm:max-w-xs",
+            "inset-y-0 left-0 max-h-dvh max-w-[85vw] border-r safe-pt safe-pb data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-xs",
           side === "bottom" &&
-            "inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl border-t safe-pb sm:left-1/2 sm:max-w-2xl sm:-translate-x-1/2",
+            "inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl border-t safe-pb data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:left-1/2 sm:max-w-2xl sm:-translate-x-1/2",
           className
         )}
         {...props}

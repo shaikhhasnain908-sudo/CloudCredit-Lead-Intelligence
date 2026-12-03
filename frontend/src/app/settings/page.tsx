@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { m } from "framer-motion";
 import {
   Activity,
   Check,
@@ -9,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  Loader2,
   MoreVertical,
   Play,
   Plus,
@@ -19,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { MOTION_SPRING_SNAPPY } from "@/lib/motion";
 import type { CloudProvider, KeywordRead, Platform } from "@/lib/types";
 import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
 import {
@@ -51,11 +54,11 @@ import { useToast } from "@/components/ui/toast";
 const PLATFORMS: Platform[] = ["LINKEDIN", "QUORA", "REDDIT"];
 const CLOUD_TAGS = ["AWS", "GCP", "AZURE", "GENERAL"] as const;
 const PRESET_FREQUENCIES = [
-  { value: "1h", label: "Hourly (every 1 hour)" },
-  { value: "6h", label: "Every 6 hours" },
-  { value: "12h", label: "Every 12 hours" },
-  { value: "24h", label: "Daily (every 24 hours)" },
-  { value: "custom", label: "Custom cron expression" },
+  { value: "1h", shortLabel: "1h", label: "Hourly (every 1h)", ariaLabel: "Every 1h" },
+  { value: "6h", shortLabel: "6h", label: "Every 6h", ariaLabel: "Every 6h" },
+  { value: "12h", shortLabel: "12h", label: "Every 12h", ariaLabel: "Every 12h" },
+  { value: "24h", shortLabel: "24h", label: "Daily (every 24h)", ariaLabel: "Every 24h" },
+  { value: "custom", shortLabel: "Custom", label: "Custom cron expression", ariaLabel: "Custom cron" },
 ] as const;
 
 const CRON_FIELD_REGEX = /^[\d*,/-]+$/;
@@ -171,10 +174,10 @@ function ScopeSelector({
         type="button"
         onClick={() => toggleScope("ALL")}
         className={cn(
-          "min-h-[44px] min-w-[44px] rounded-md border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0 md:min-w-0 md:px-2 md:py-0.5 md:text-[11px]",
+          "min-h-[44px] min-w-[44px] rounded-[10px] border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0 md:min-w-0 md:px-2.5 md:py-1 md:text-[11px]",
           isAll
-            ? "border-primary/40 bg-primary/15 text-primary dark:text-indigo-300"
-            : "border-border bg-background text-muted-foreground hover:text-foreground"
+            ? "border-primary/35 bg-[var(--brand-primary-soft)] font-semibold text-primary dark:text-teal-300"
+            : "border-border bg-card text-muted-foreground hover:text-foreground"
         )}
       >
         ALL
@@ -187,10 +190,10 @@ function ScopeSelector({
             type="button"
             onClick={() => toggleScope(p)}
             className={cn(
-              "min-h-[44px] min-w-[44px] rounded-md border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0 md:min-w-0 md:px-2 md:py-0.5 md:text-[11px]",
+              "min-h-[44px] min-w-[44px] rounded-[10px] border px-2.5 py-1 text-xs font-medium transition-colors md:min-h-0 md:min-w-0 md:px-2.5 md:py-1 md:text-[11px]",
               selected
-                ? "border-primary/40 bg-primary/15 text-primary dark:text-indigo-300"
-                : "border-border bg-background text-muted-foreground hover:text-foreground"
+                ? "border-primary/35 bg-[var(--brand-primary-soft)] font-semibold text-primary dark:text-teal-300"
+                : "border-border bg-card text-muted-foreground hover:text-foreground"
             )}
           >
             {p}
@@ -521,7 +524,7 @@ export default function CrawlerSettingsPage() {
               <Skeleton className="h-5 w-20 rounded-full" />
             ) : (
               data?.demo_mode && (
-                <Badge className="border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+                <Badge className="border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300">
                   DEMO_MODE
                 </Badge>
               )
@@ -538,7 +541,7 @@ export default function CrawlerSettingsPage() {
             value={runScope}
             onChange={(e) => setRunScope(e.target.value as "ALL" | Platform)}
             disabled={settingsQuery.isLoading}
-            className="min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 sm:w-auto md:min-h-0 md:h-9 md:text-sm"
+            className="min-h-[44px] w-full rounded-[10px] border border-input bg-card px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 sm:w-auto md:min-h-0 md:h-9 md:text-sm"
           >
             <option value="ALL">All Enabled Platforms</option>
             <option value="LINKEDIN">LinkedIn only</option>
@@ -553,13 +556,31 @@ export default function CrawlerSettingsPage() {
             onClick={() => runCrawlerMutation.mutate()}
             className="min-h-[44px] w-full sm:w-auto md:min-h-0 md:h-9"
           >
-            <Play className="h-4 w-4 md:h-3.5 md:w-3.5" aria-hidden="true" />
+            {isCrawlerRunning || runCrawlerMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin md:h-3.5 md:w-3.5" aria-hidden="true" />
+            ) : (
+              <Play className="h-4 w-4 md:h-3.5 md:w-3.5" aria-hidden="true" />
+            )}
             {isCrawlerRunning || runCrawlerMutation.isPending
               ? "Running crawler..."
               : "Run crawler now"}
           </Button>
         </div>
       </div>
+
+      {(isCrawlerRunning || runCrawlerMutation.isPending) && (
+        <div className="overflow-hidden rounded-xl border border-primary/30 bg-[var(--brand-primary-soft)]/50 px-4 py-3">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-primary dark:text-teal-200">
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              Discovery pass active — collecting and qualifying new cloud credit posts...
+            </span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-primary/15">
+            <div className="shimmer-surface h-full w-2/3 rounded-full bg-primary" />
+          </div>
+        </div>
+      )}
 
       {settingsQuery.isLoading || !data ? (
         <>
@@ -585,24 +606,48 @@ export default function CrawlerSettingsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <label
-                htmlFor="crawl-frequency-select"
+              <span
+                id="crawl-frequency-label"
                 className="mb-1.5 block text-xs font-medium text-foreground"
               >
                 Search Frequency
-              </label>
-              <select
+              </span>
+              <div
                 id="crawl-frequency-select"
-                value={freqPreset}
-                onChange={(e) => setFreqPreset(e.target.value)}
-                className="flex min-h-[44px] w-full rounded-lg border border-input bg-background px-3 text-base text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:h-9 md:text-sm"
+                role="radiogroup"
+                aria-labelledby="crawl-frequency-label"
+                className="grid grid-cols-5 gap-1 rounded-[10px] border border-border/80 bg-muted/60 p-1"
               >
-                {PRESET_FREQUENCIES.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
+                {PRESET_FREQUENCIES.map((item) => {
+                  const active = freqPreset === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={item.ariaLabel}
+                      title={item.label}
+                      onClick={() => setFreqPreset(item.value)}
+                      className={cn(
+                        "relative flex min-h-[44px] items-center justify-center rounded-lg px-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:h-8",
+                        active
+                          ? "text-primary dark:text-teal-200"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {active && (
+                        <m.span
+                          layoutId="crawl-frequency-pill"
+                          transition={MOTION_SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-lg border border-primary/25 bg-card shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{item.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {freqPreset === "custom" && (
@@ -684,20 +729,27 @@ export default function CrawlerSettingsPage() {
               return (
                 <div
                   key={platform}
-                  className="flex items-start justify-between gap-4 rounded-xl border border-border bg-muted/20 p-3.5"
+                  className="flex items-start justify-between gap-4 rounded-xl border border-border/80 bg-muted/25 p-3.5 transition-colors hover:border-primary/30"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          enabled ? "bg-emerald-500" : "bg-slate-400"
+                        )}
+                      />
                       <PlatformIcon platform={platform} showLabel />
                       {capability && (
                         <Badge
                           className={cn(
                             "text-[10px] uppercase",
                             capability.mode === "live"
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
                               : capability.mode === "demo"
-                                ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
-                                : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                ? "border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300"
+                                : "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300"
                           )}
                         >
                           {capability.mode}
@@ -822,7 +874,7 @@ export default function CrawlerSettingsPage() {
             {keywordFormError && (
               <div
                 role="alert"
-                className="text-xs font-medium text-rose-600 dark:text-rose-400 md:col-span-12"
+                className="text-xs font-medium text-rose-700 dark:text-rose-300 md:col-span-12"
               >
                 {keywordFormError}
               </div>
@@ -1258,17 +1310,17 @@ export default function CrawlerSettingsPage() {
                 className="hidden overflow-x-auto rounded-xl border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:block"
               >
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                  <thead className="border-b border-border/80 bg-muted/55 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <tr>
-                      <th className="px-3.5 py-2.5 font-medium">Platform</th>
-                      <th className="px-3.5 py-2.5 font-medium">Started</th>
-                      <th className="px-3.5 py-2.5 font-medium">Finished</th>
-                      <th className="px-3.5 py-2.5 font-medium">Duration</th>
-                      <th className="px-3.5 py-2.5 font-medium">Status</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Fetched</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Created</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Duplicates</th>
-                      <th className="px-3.5 py-2.5 text-right font-medium">Details</th>
+                      <th className="px-3.5 py-3 font-semibold">Platform</th>
+                      <th className="px-3.5 py-3 font-semibold">Started</th>
+                      <th className="px-3.5 py-3 font-semibold">Finished</th>
+                      <th className="px-3.5 py-3 font-semibold">Duration</th>
+                      <th className="px-3.5 py-3 font-semibold">Status</th>
+                      <th className="px-3.5 py-3 text-right font-semibold">Fetched</th>
+                      <th className="px-3.5 py-3 text-right font-semibold">Created</th>
+                      <th className="px-3.5 py-3 text-right font-semibold">Duplicates</th>
+                      <th className="px-3.5 py-3 text-right font-semibold">Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">

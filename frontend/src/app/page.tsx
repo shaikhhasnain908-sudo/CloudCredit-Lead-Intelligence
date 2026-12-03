@@ -8,6 +8,7 @@ import {
   Activity,
   ArrowRight,
   Flame,
+  Loader2,
   Play,
   Snowflake,
   Sparkles,
@@ -102,6 +103,23 @@ export default function DashboardPage() {
   const [dateTo, setDateTo] = useState("");
   const [selectedLead, setSelectedLead] = useState<LeadRead | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [greetingLabel, setGreetingLabel] = useState("Welcome back, Admin");
+  const [formattedToday, setFormattedToday] = useState("");
+
+  useEffect(() => {
+    const now = new Date();
+    const hour = now.getHours();
+    const prefix =
+      hour < 12 ? "Good morning, Admin" : hour < 17 ? "Good afternoon, Admin" : "Good evening, Admin";
+    setGreetingLabel(prefix);
+    setFormattedToday(
+      now.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      })
+    );
+  }, []);
 
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -163,17 +181,45 @@ export default function DashboardPage() {
   const crawlerStatus = crawlerStatusQuery.data;
   const totalLeads = stats?.total_leads ?? 0;
   const hotPct = totalLeads > 0 ? Math.round(((stats?.hot_leads ?? 0) / totalLeads) * 100) : 0;
+  const trendTotalPoints = stats?.trend_by_day.slice(-7).map((d) => d.count);
+  const trendHotPoints = stats?.trend_by_day.slice(-7).map((d) => d.hot);
+  const isCrawlerRunning = runCrawlerMutation.isPending || crawlerStatus?.status === "running";
 
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-primary dark:text-teal-300">
+            <span>{greetingLabel}</span>
+            {formattedToday && (
+              <>
+                <span aria-hidden="true" className="text-border">
+                  •
+                </span>
+                <span className="text-muted-foreground">{formattedToday}</span>
+              </>
+            )}
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
             Lead Intelligence Dashboard
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Real-time cloud credit intent signals across LinkedIn, Quora, and Reddit.
+            Real-time cloud credit intent signals across LinkedIn, Quora, and Reddit
+            {stats ? (
+              <>
+                {" — "}
+                <span className="font-semibold text-foreground tabular-nums">
+                  {stats.today_new_leads} new today
+                </span>
+                {" • "}
+                <span className="font-semibold text-red-700 dark:text-red-300 tabular-nums">
+                  {stats.hot_leads} hot leads
+                </span>
+              </>
+            ) : (
+              "."
+            )}
           </p>
         </div>
 
@@ -189,14 +235,16 @@ export default function DashboardPage() {
           <Button
             type="button"
             size="sm"
-            disabled={runCrawlerMutation.isPending || crawlerStatus?.status === "running"}
+            disabled={isCrawlerRunning}
             onClick={() => runCrawlerMutation.mutate()}
             className="min-h-[44px] md:min-h-0 md:h-9"
           >
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            {runCrawlerMutation.isPending || crawlerStatus?.status === "running"
-              ? "Running crawler..."
-              : "Run crawler now"}
+            {isCrawlerRunning ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {isCrawlerRunning ? "Running crawler..." : "Run crawler now"}
           </Button>
         </div>
       </div>
@@ -219,7 +267,9 @@ export default function DashboardPage() {
               value={stats?.total_leads ?? 0}
               subtitle="All matching records"
               icon={Users}
-              accentClassName="bg-indigo-500/12 text-indigo-600 dark:text-indigo-300"
+              accentClassName="bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300"
+              topAccentClassName="from-primary via-teal-500 to-transparent"
+              sparkline={trendTotalPoints}
               isLoading={statsQuery.isLoading}
             />
             <KpiCard
@@ -229,7 +279,9 @@ export default function DashboardPage() {
               deltaTone={hotPct > 0 ? "positive" : "neutral"}
               subtitle="Urgent / specific asks"
               icon={Flame}
-              accentClassName="bg-rose-500/12 text-rose-600 dark:text-rose-300"
+              accentClassName="bg-red-500/12 text-red-600 dark:text-red-400"
+              topAccentClassName="from-red-500 via-rose-500 to-transparent"
+              sparkline={trendHotPoints}
               isLoading={statsQuery.isLoading}
             />
             <KpiCard
@@ -237,7 +289,8 @@ export default function DashboardPage() {
               value={stats?.warm_leads ?? 0}
               subtitle="Active credit inquiries"
               icon={Sun}
-              accentClassName="bg-amber-500/12 text-amber-600 dark:text-amber-300"
+              accentClassName="bg-amber-500/12 text-amber-700 dark:text-amber-300"
+              topAccentClassName="from-amber-500 to-transparent"
               isLoading={statsQuery.isLoading}
             />
             <KpiCard
@@ -245,7 +298,8 @@ export default function DashboardPage() {
               value={stats?.cold_leads ?? 0}
               subtitle="Exploratory / older"
               icon={Snowflake}
-              accentClassName="bg-sky-500/12 text-sky-600 dark:text-sky-300"
+              accentClassName="bg-blue-500/12 text-blue-600 dark:text-blue-300"
+              topAccentClassName="from-blue-500 to-transparent"
               isLoading={statsQuery.isLoading}
             />
             <KpiCard
@@ -255,7 +309,8 @@ export default function DashboardPage() {
               deltaTone={(stats?.today_new_leads ?? 0) > 0 ? "positive" : "neutral"}
               subtitle="Discovered today"
               icon={Sparkles}
-              accentClassName="bg-cyan-500/12 text-cyan-600 dark:text-cyan-300"
+              accentClassName="bg-[var(--ai-soft)] text-[#6D28D9] dark:text-violet-300"
+              topAccentClassName="from-violet-500 to-transparent"
               isLoading={statsQuery.isLoading}
             />
             <KpiCard
@@ -275,9 +330,10 @@ export default function DashboardPage() {
               icon={Activity}
               accentClassName={
                 crawlerStatus?.status === "running"
-                  ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
-                  : "bg-slate-500/12 text-slate-600 dark:text-slate-300"
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-slate-500/12 text-slate-700 dark:text-slate-300"
               }
+              topAccentClassName="from-emerald-500 to-transparent"
               isLoading={crawlerStatusQuery.isLoading}
             />
           </div>
@@ -292,12 +348,20 @@ export default function DashboardPage() {
         <Card className="min-w-0 lg:col-span-7">
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <div>
-              <CardTitle>Latest Hot Leads</CardTitle>
-              <CardDescription>Click any lead to inspect AI rationale and triage notes</CardDescription>
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="animate-pulse-ring absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-red-600 dark:bg-red-400" />
+                </span>
+                <CardTitle>Latest Hot Leads</CardTitle>
+              </div>
+              <CardDescription className="mt-1">
+                Click any lead to inspect AI rationale and triage notes
+              </CardDescription>
             </div>
             <Link
               href="/leads?score=HOT"
-              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-primary hover:underline dark:text-indigo-300 md:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-teal-300 md:min-h-0"
             >
               View all Hot
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -448,7 +512,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href="/settings"
-              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium text-primary hover:underline dark:text-indigo-300 md:min-h-0"
+              className="inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold text-primary hover:underline dark:text-teal-300 md:min-h-0"
             >
               Settings
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

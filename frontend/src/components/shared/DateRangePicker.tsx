@@ -58,8 +58,9 @@ export function DateRangePicker({
       aria-label="Filter by date range"
       onClick={isMobile ? () => setOpen(true) : undefined}
       className={cn(
-        "min-h-[44px] justify-between gap-2 font-normal md:min-h-0 md:h-9",
-        (dateFrom || dateTo) && "border-primary/40 bg-primary/5 text-foreground",
+        "min-h-[44px] justify-between gap-2 rounded-[10px] font-medium md:min-h-0 md:h-9",
+        (dateFrom || dateTo) &&
+          "border-primary/40 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-200",
         className
       )}
     >

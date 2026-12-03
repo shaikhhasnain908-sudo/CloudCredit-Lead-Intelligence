@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { AnimatePresence, m } from "framer-motion";
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { MOTION_TRANSITION_FAST } from "@/lib/motion";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -135,6 +137,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.push(trimmed ? `/leads?q=${encodeURIComponent(trimmed)}` : "/leads");
   };
 
+  const currentSectionLabel =
+    NAV_ITEMS.find((item) =>
+      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
+    )?.label || "Dashboard";
+
   const renderSidebarNav = () => (
     <nav aria-label="Primary navigation" className="flex-1 space-y-1 px-2.5 py-4">
       {NAV_ITEMS.map((item) => {
@@ -150,14 +157,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 aria-current={isActive ? "page" : undefined}
                 aria-label={item.label}
                 className={cn(
-                  "group flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-[38px]",
+                  "group relative flex min-h-[44px] items-center gap-3 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-[38px]",
                   isActive
-                    ? "bg-primary/12 text-primary dark:bg-primary/15 dark:text-indigo-300"
-                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                    ? "bg-[var(--brand-primary-soft)] font-semibold text-primary dark:text-teal-300"
+                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
                   !tabletExpanded && "md:justify-center md:px-2",
                   desktopCollapsed ? "lg:justify-center lg:px-2" : "lg:justify-start lg:px-3"
                 )}
               >
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+                  />
+                )}
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span
                   className={cn(
@@ -212,7 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               desktopCollapsed ? "lg:mx-auto" : "lg:mx-0"
             )}
           >
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-sm">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#0F766E] to-[#0D9488] text-white shadow-sm">
               <CloudLightning className="h-4 w-4" aria-hidden="true" />
             </span>
             <span
@@ -257,6 +270,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {renderSidebarNav()}
 
+        {/* Sidebar bottom user workspace strip */}
+        <div
+          className={cn(
+            "mt-auto border-t border-border/80 p-3",
+            !tabletExpanded && "md:hidden",
+            desktopCollapsed ? "lg:hidden" : "lg:block"
+          )}
+        >
+          <div className="flex items-center gap-2.5 rounded-[10px] bg-muted/60 px-2.5 py-2">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-xs font-semibold text-primary dark:text-teal-300">
+              {user.email.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold text-foreground">{user.email}</p>
+              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                {user.role} Workspace
+              </p>
+            </div>
+          </div>
+        </div>
+
         {/* Tablet expand button when collapsed */}
         {!tabletExpanded && (
           <div className="border-t border-border p-2.5 lg:hidden">
@@ -294,7 +328,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" className="w-72 p-0 md:hidden">
           <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 text-white">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#0F766E] to-[#0D9488] text-white">
               <CloudLightning className="h-4 w-4" aria-hidden="true" />
             </span>
             <SheetTitle className="text-sm font-semibold">CloudCredit</SheetTitle>
@@ -311,10 +345,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => setMobileOpen(false)}
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
-                    "flex min-h-[44px] items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "relative flex min-h-[44px] items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
-                      ? "bg-primary/12 text-primary dark:bg-primary/15 dark:text-indigo-300"
-                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                      ? "bg-[var(--brand-primary-soft)] font-semibold text-primary dark:text-teal-300"
+                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -382,11 +416,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   aria-label="CloudCredit Dashboard"
                   className="flex min-w-0 items-center gap-2 font-semibold tracking-tight text-foreground md:hidden"
                 >
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-sm">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#0F766E] to-[#0D9488] text-white shadow-sm">
                     <CloudLightning className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <span className="truncate text-sm font-semibold">CloudCredit</span>
                 </Link>
+
+                <span className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-border/80 bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground xl:inline-flex">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                  {currentSectionLabel}
+                </span>
 
                 {/* Tablet & Desktop inline global search */}
                 <form
@@ -439,11 +478,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       size="icon"
                       aria-label="Toggle color theme"
                     >
-                      {mounted && resolvedTheme === "dark" ? (
-                        <Moon className="h-4 w-4" />
-                      ) : (
-                        <Sun className="h-4 w-4" />
-                      )}
+                      <AnimatePresence mode="wait" initial={false}>
+                        {mounted && resolvedTheme === "dark" ? (
+                          <m.span
+                            key="moon"
+                            initial={{ opacity: 0, rotate: -25, scale: 0.85 }}
+                            animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                            exit={{ opacity: 0, rotate: 25, scale: 0.85 }}
+                            transition={MOTION_TRANSITION_FAST}
+                            className="inline-flex"
+                          >
+                            <Moon className="h-4 w-4" />
+                          </m.span>
+                        ) : (
+                          <m.span
+                            key="sun"
+                            initial={{ opacity: 0, rotate: 25, scale: 0.85 }}
+                            animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                            exit={{ opacity: 0, rotate: -25, scale: 0.85 }}
+                            transition={MOTION_TRANSITION_FAST}
+                            className="inline-flex"
+                          >
+                            <Sun className="h-4 w-4" />
+                          </m.span>
+                        )}
+                      </AnimatePresence>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -451,7 +510,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <Sun className="h-4 w-4" />
                       <span>Light</span>
                       {theme === "light" && (
-                        <span className="ml-auto text-xs text-primary dark:text-indigo-300">
+                        <span className="ml-auto text-xs text-primary dark:text-teal-300">
                           • <span className="sr-only">(active)</span>
                         </span>
                       )}
@@ -460,7 +519,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <Moon className="h-4 w-4" />
                       <span>Dark</span>
                       {theme === "dark" && (
-                        <span className="ml-auto text-xs text-primary dark:text-indigo-300">
+                        <span className="ml-auto text-xs text-primary dark:text-teal-300">
                           • <span className="sr-only">(active)</span>
                         </span>
                       )}
@@ -469,7 +528,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <Monitor className="h-4 w-4" />
                       <span>System</span>
                       {theme === "system" && (
-                        <span className="ml-auto text-xs text-primary dark:text-indigo-300">
+                        <span className="ml-auto text-xs text-primary dark:text-teal-300">
                           • <span className="sr-only">(active)</span>
                         </span>
                       )}
@@ -487,7 +546,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     >
                       <span
                         aria-hidden="true"
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary dark:text-indigo-300"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-xs font-semibold text-primary dark:text-teal-300"
                       >
                         {user.email.slice(0, 1).toUpperCase()}
                       </span>
@@ -524,7 +583,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1536px] flex-1 p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] outline-none sm:p-4 sm:pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:p-6 md:pb-6"
+          className="mx-auto w-full max-w-[1440px] flex-1 p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] outline-none sm:p-4 sm:pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:p-6 md:pb-6"
         >
           {children}
         </main>
@@ -533,7 +592,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Tab Bar (<768px) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-card/95 backdrop-blur-md safe-pb md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border/80 bg-card/95 backdrop-blur-md safe-pb md:hidden"
       >
         {NAV_ITEMS.map((item) => {
           const isActive =
@@ -545,12 +604,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex min-h-[52px] flex-col items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                "relative flex min-h-[52px] flex-col items-center justify-center gap-1 px-2 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                 isActive
-                  ? "text-primary dark:text-indigo-300"
+                  ? "font-semibold text-primary dark:text-teal-300"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 h-0.5 w-8 rounded-full bg-primary"
+                />
+              )}
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="truncate">{item.shortLabel}</span>
             </Link>

@@ -309,16 +309,10 @@ test.describe("CloudCredit Device QA & Visual Suite", () => {
     // ------------------------------------------------------------------
     const triggerExport = async (fmt: "csv" | "xlsx") => {
       const downloadPromise = page.waitForEvent("download", { timeout: 25_000 });
-      if (vw < 640) {
-        await page.getByRole("button", { name: "Export leads" }).click();
-        await page
-          .getByRole("menuitem", { name: fmt === "csv" ? /Export CSV/i : /Export Excel/i })
-          .click();
-      } else {
-        await page
-          .getByRole("button", { name: fmt === "csv" ? "Export CSV" : "Export Excel" })
-          .click();
-      }
+      await page.getByRole("button", { name: "Choose export format" }).click();
+      await page
+        .getByRole("menuitem", { name: fmt === "csv" ? /Export CSV/i : /Export Excel/i })
+        .click();
       const download = await downloadPromise;
       expect(download.suggestedFilename().toLowerCase()).toContain(`.${fmt}`);
       const dlPath = await download.path();
@@ -433,16 +427,17 @@ test.describe("CloudCredit Device QA & Visual Suite", () => {
     await expect(page.getByText(editedKw, { exact: true })).toHaveCount(0, { timeout: 15_000 });
 
     // Change frequency + save + restore
-    const freqSelect = page.locator("#crawl-frequency-select");
-    const origFreq = await freqSelect.inputValue();
-    const targetFreq = origFreq === "12h" ? "24h" : "12h";
+    const freqGroup = page.locator("#crawl-frequency-select");
+    const checkedFreq = freqGroup.locator('[role="radio"][aria-checked="true"]');
+    const origFreqName = (await checkedFreq.getAttribute("aria-label")) || "Every 12h";
+    const targetFreqName = origFreqName === "Every 12h" ? "Every 24h" : "Every 12h";
     const visibleSaveBtn = page.locator('button:visible:has-text("Save settings")').first();
 
-    await freqSelect.selectOption(targetFreq);
+    await freqGroup.getByRole("radio", { name: targetFreqName }).click();
     await visibleSaveBtn.click();
     await expect(page.getByText("Crawler settings saved").first()).toBeVisible({ timeout: 15_000 });
 
-    await freqSelect.selectOption(origFreq);
+    await freqGroup.getByRole("radio", { name: origFreqName }).click();
     await visibleSaveBtn.click();
     await expect(page.getByText("Crawler settings saved").first()).toBeVisible({ timeout: 15_000 });
 

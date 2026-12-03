@@ -19,6 +19,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Loader2,
   Rows3,
   Search,
   SlidersHorizontal,
@@ -90,6 +91,7 @@ function LeadsPageInner() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const isTablet = useMediaQuery("(min-width: 768px) and (max-width: 1023px)");
+  const isDesktopOrTablet = useMediaQuery("(min-width: 768px)");
   const userCustomizedColsRef = useRef(false);
 
   // Read filters cleanly from URL search params
@@ -393,7 +395,7 @@ function LeadsPageInner() {
         header: "Keyword",
         cell: ({ row }) =>
           row.original.keyword_matched ? (
-            <span className="inline-block max-w-[125px] truncate rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+            <span className="inline-block max-w-[125px] truncate rounded-full bg-muted/80 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
               {row.original.keyword_matched}
             </span>
           ) : (
@@ -434,7 +436,7 @@ function LeadsPageInner() {
                 status: e.target.value as LeadStatus,
               })
             }
-            className="min-h-[44px] rounded-md border border-input bg-background px-2 text-base font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:h-7 md:text-xs"
+            className="min-h-[44px] rounded-full border border-border/90 bg-muted/50 px-2.5 text-base font-semibold text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:h-7 md:text-[11px]"
           >
             {STATUSES.map((st) => (
               <option key={st} value={st}>
@@ -455,7 +457,7 @@ function LeadsPageInner() {
             rel="noreferrer noopener"
             aria-label={`Open original ${row.original.platform} post`}
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-primary dark:hover:text-indigo-300 lg:h-7 lg:w-7"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-primary dark:hover:text-teal-300 lg:h-7 lg:w-7"
           >
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
@@ -656,69 +658,60 @@ function LeadsPageInner() {
           </p>
         </div>
 
-        {/* Mobile action menu for CSV / Excel exports */}
-        <div className="flex items-center gap-2 sm:hidden">
+        {/* Unified Export Split Button */}
+        <div className="inline-flex w-full items-stretch rounded-[10px] shadow-sm sm:w-auto sm:shrink-0">
+          <Button
+            type="button"
+            size="sm"
+            disabled={exportingFormat !== null}
+            onClick={() => handleExport("csv")}
+            className="min-h-[44px] flex-1 justify-center rounded-r-none border-r border-primary-foreground/20 px-3.5 sm:flex-initial md:min-h-0 md:h-9"
+          >
+            {exportingFormat !== null ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>
+              {exportingFormat === "csv"
+                ? "Exporting CSV..."
+                : exportingFormat === "xlsx"
+                  ? "Exporting Excel..."
+                  : "Export"}
+            </span>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
                 size="sm"
+                aria-label="Choose export format"
                 disabled={exportingFormat !== null}
-                className="min-h-[44px] w-full justify-between"
+                className="min-h-[44px] min-w-[44px] shrink-0 rounded-l-none px-2.5 md:min-h-0 md:min-w-0 md:h-9 md:w-9"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {exportingFormat === "csv"
-                    ? "Exporting CSV..."
-                    : exportingFormat === "xlsx"
-                      ? "Exporting Excel..."
-                      : "Export leads"}
-                </span>
-                <ChevronDown className="h-4 w-4 opacity-80" aria-hidden="true" />
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-[calc(100vw-2rem)] max-w-xs">
+            <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem
                 disabled={exportingFormat !== null}
                 onClick={() => handleExport("csv")}
               >
                 <Download className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>Export CSV (filtered view)</span>
+                <span>Export CSV</span>
               </DropdownMenuItem>
               <DropdownMenuItem
                 disabled={exportingFormat !== null}
                 onClick={() => handleExport("xlsx")}
               >
-                <FileSpreadsheet className="h-4 w-4 text-primary dark:text-indigo-300" aria-hidden="true" />
-                <span>Export Excel (.xlsx)</span>
+                <FileSpreadsheet
+                  className="h-4 w-4 text-primary dark:text-teal-300"
+                  aria-hidden="true"
+                />
+                <span>Export Excel</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
-
-        {/* Tablet & Desktop Export Buttons */}
-        <div className="hidden flex-wrap items-center gap-2 sm:flex sm:shrink-0">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={exportingFormat !== null}
-            onClick={() => handleExport("csv")}
-            className="min-h-[44px] md:min-h-0 md:h-9"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            {exportingFormat === "csv" ? "Exporting CSV..." : "Export CSV"}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={exportingFormat !== null}
-            onClick={() => handleExport("xlsx")}
-            className="min-h-[44px] md:min-h-0 md:h-9"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-            {exportingFormat === "xlsx" ? "Exporting Excel..." : "Export Excel"}
-          </Button>
         </div>
       </div>
 
@@ -752,7 +745,7 @@ function LeadsPageInner() {
                 <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                 <span>Filters</span>
                 {sheetFilterCount > 0 && (
-                  <Badge className="ml-0.5 h-5 min-w-[1.25rem] justify-center border-primary/30 bg-primary/15 px-1.5 text-[11px] font-semibold text-primary dark:text-indigo-300">
+                  <Badge className="ml-0.5 h-5 min-w-[1.25rem] justify-center border-primary/30 bg-[var(--brand-primary-soft)] px-1.5 text-[11px] font-semibold text-primary dark:text-teal-300">
                     {sheetFilterCount}
                   </Badge>
                 )}
@@ -787,7 +780,7 @@ function LeadsPageInner() {
               aria-label="Filter by platform"
               value={filters.platform ?? ""}
               onChange={(e) => updateUrlParams({ platform: e.target.value as Platform | "" })}
-              className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">All Platforms</option>
               {PLATFORMS.map((p) => (
@@ -803,7 +796,7 @@ function LeadsPageInner() {
               onChange={(e) =>
                 updateUrlParams({ cloud_provider: e.target.value as CloudProvider | "" })
               }
-              className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">All Clouds</option>
               {CLOUDS.map((c) => (
@@ -817,7 +810,7 @@ function LeadsPageInner() {
               aria-label="Filter by keyword"
               value={filters.keyword ?? ""}
               onChange={(e) => updateUrlParams({ keyword: e.target.value })}
-              className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">All Keywords</option>
               {(keywordsQuery.data ?? []).map((kw) => (
@@ -831,7 +824,7 @@ function LeadsPageInner() {
               aria-label="Filter by score"
               value={filters.score ?? ""}
               onChange={(e) => updateUrlParams({ score: e.target.value as LeadScore | "" })}
-              className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <option value="">All Scores</option>
               {SCORES.map((s) => (
@@ -846,7 +839,7 @@ function LeadsPageInner() {
                 aria-label="Filter by status"
                 value={filters.status ?? ""}
                 onChange={(e) => updateUrlParams({ status: e.target.value as LeadStatus | "" })}
-                className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 min-w-0 flex-1 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <option value="">All Statuses</option>
                 {STATUSES.map((st) => (
@@ -910,6 +903,7 @@ function LeadsPageInner() {
       ) : (
         <div className="space-y-3">
           {/* Mobile Card List (<768px) */}
+          {!isDesktopOrTablet && (
           <div className="space-y-3 md:hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2">
               <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 pr-2 text-xs font-medium text-foreground">
@@ -952,8 +946,8 @@ function LeadsPageInner() {
                     setDrawerOpen(true);
                   }}
                   className={cn(
-                    "cursor-pointer rounded-xl border border-border/80 bg-card p-3.5 shadow-sm transition-colors hover:border-primary/40",
-                    isSelected && "border-primary/50 bg-primary/5"
+                    "cursor-pointer rounded-xl border border-border/80 bg-card p-3.5 shadow-card transition-all duration-150 hover:border-primary/40 hover:shadow-card-hover",
+                    isSelected && "border-primary/50 bg-[var(--brand-primary-soft)]/50"
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -987,7 +981,7 @@ function LeadsPageInner() {
                       rel="noreferrer noopener"
                       aria-label={`Open original ${lead.platform} post`}
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-primary dark:hover:text-indigo-300"
+                      className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-primary dark:hover:text-teal-300"
                     >
                       <ExternalLink className="h-4 w-4" aria-hidden="true" />
                     </a>
@@ -1046,8 +1040,10 @@ function LeadsPageInner() {
               );
             })}
           </div>
+          )}
 
           {/* Tablet & Desktop Table (>=768px) with sticky first column */}
+          {isDesktopOrTablet && (
           <Card className="hidden min-w-0 overflow-hidden md:block">
             <div
               tabIndex={0}
@@ -1056,14 +1052,14 @@ function LeadsPageInner() {
               className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <table className="w-full text-left text-sm">
-                <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+                <thead className="border-b border-border/80 bg-muted/55 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
                       {headerGroup.headers.map((header, idx) => (
                         <th
                           key={header.id}
                           className={cn(
-                            "whitespace-nowrap px-2.5 py-2.5 font-medium",
+                            "whitespace-nowrap px-3 py-3 font-semibold",
                             idx === 0 &&
                               "sticky left-0 z-20 bg-muted/95 backdrop-blur shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.45)]"
                           )}
@@ -1076,7 +1072,7 @@ function LeadsPageInner() {
                     </tr>
                   ))}
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className="divide-y divide-border/80">
                   {table.getRowModel().rows.map((row) => (
                     <tr
                       key={row.id}
@@ -1085,21 +1081,21 @@ function LeadsPageInner() {
                         setDrawerOpen(true);
                       }}
                       className={cn(
-                        "group cursor-pointer transition-colors hover:bg-muted/40",
-                        row.getIsSelected() && "bg-primary/5"
+                        "group cursor-pointer transition-colors hover:bg-primary/[0.04] dark:hover:bg-teal-400/[0.06]",
+                        row.getIsSelected() && "bg-[var(--brand-primary-soft)]/50"
                       )}
                     >
                       {row.getVisibleCells().map((cell, idx) => (
                         <td
                           key={cell.id}
                           className={cn(
-                            "px-2.5 align-middle",
+                            "px-3 align-middle",
                             compactDensity ? "py-2" : "py-3",
                             idx === 0 &&
                               cn(
                                 "sticky left-0 z-10 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.45)]",
                                 row.getIsSelected()
-                                  ? "bg-indigo-50/95 dark:bg-slate-900"
+                                  ? "bg-teal-50/95 dark:bg-teal-950/60"
                                   : "bg-card group-hover:bg-muted/40"
                               )
                           )}
@@ -1113,6 +1109,7 @@ function LeadsPageInner() {
               </table>
             </div>
           </Card>
+          )}
 
           {/* Compact Shared Pagination Footer */}
           <Card className="px-4 py-3 text-xs text-muted-foreground">
