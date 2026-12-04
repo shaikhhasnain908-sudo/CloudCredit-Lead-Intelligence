@@ -294,7 +294,7 @@ async def fetch_reddit_public_posts(
         if len(collected) < limit and time.monotonic() >= _PULLPUSH_COOLDOWN_UNTIL:
             remaining = limit - len(collected)
             endpoints = [(PULLPUSH_SUBMISSIONS_URL, "submission")]
-            if not collected:
+            if not owns_client and not collected:
                 endpoints.append((PULLPUSH_COMMENTS_URL, "comment"))
             for endpoint, kind in endpoints:
                 if len(collected) >= limit:
@@ -311,7 +311,7 @@ async def fetch_reddit_public_posts(
                             "sort": "desc",
                         },
                         headers=headers,
-                        timeout=3.0,
+                        timeout=2.0,
                     )
                     if resp.status_code in {429, 502, 503, 504}:
                         _PULLPUSH_COOLDOWN_UNTIL = time.monotonic() + 90.0
@@ -338,24 +338,34 @@ async def fetch_reddit_public_posts(
                         extra={"endpoint": endpoint, "query": q, "error": str(exc)},
                     )
 
-        # Tertiary <24h Google News RSS fallback for indexed Reddit posts if needed
+        # Tertiary <24h Google News RSS fallback for indexed Reddit posts (cached across keywords in live runs)
         if len(collected) < limit:
-            rss_items = await _fetch_google_news_rss(
-                f'site:reddit.com "{q}" when:1d',
-                limit=limit,
-                user_agent=user_agent,
-                http_client=client,
-                allow_cache=owns_client,
-            )
-            if owns_client or not rss_items:
-                broad_rd = await _fetch_google_news_rss(
-                    "site:reddit.com (AWS OR Azure OR GCP OR Google Cloud OR startup) credits when:1d",
-                    limit=max(limit, 40),
+            if owns_client:
+                rd_batches = await asyncio.gather(
+                    _fetch_google_news_rss(
+                        "site:reddit.com (AWS OR Azure OR GCP OR Google Cloud OR startup) credits when:1d",
+                        limit=max(limit, 50),
+                        user_agent=user_agent,
+                        http_client=client,
+                        allow_cache=True,
+                    ),
+                    _fetch_google_news_rss(
+                        'site:reddit.com ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits") when:1d',
+                        limit=max(limit, 50),
+                        user_agent=user_agent,
+                        http_client=client,
+                        allow_cache=True,
+                    ),
+                )
+                rss_items = [*rd_batches[0], *rd_batches[1]]
+            else:
+                rss_items = await _fetch_google_news_rss(
+                    f'site:reddit.com "{q}" when:1d',
+                    limit=limit,
                     user_agent=user_agent,
                     http_client=client,
-                    allow_cache=owns_client,
+                    allow_cache=False,
                 )
-                rss_items = [*rss_items, *broad_rd]
             for item in rss_items:
                 posted_at = _parse_rss_pubdate(item["pub_date"])
                 if not _is_within_last_hours(posted_at, max_age_hours):
@@ -459,7 +469,7 @@ async def _fetch_google_news_rss(
         )
         if len(items) >= max(limit * 2, 100):
             break
-    if allow_cache and items:
+    if allow_cache:
         _RSS_CACHE[query] = (time.monotonic(), items)
     return items
 
@@ -476,17 +486,36 @@ async def fetch_quora_public_posts(
     if limit <= 0:
         return []
 
-    query = f'site:quora.com "{keyword.strip()}" when:1d'
-    rss_items = await _fetch_google_news_rss(
-        query, limit=limit, user_agent=user_agent, http_client=http_client
-    )
-    if not rss_items:
-        rss_items = await _fetch_google_news_rss(
-            f"site:quora.com {keyword.strip()} when:1d",
-            limit=limit,
-            user_agent=user_agent,
-            http_client=http_client,
+    owns = http_client is None
+    if owns:
+        qu_batches = await asyncio.gather(
+            _fetch_google_news_rss(
+                'site:quora.com ("AWS credits" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits" OR "AWS Activate") when:1d',
+                limit=max(limit, 40),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
+            _fetch_google_news_rss(
+                'site:quora.com (AWS OR Azure OR "Google Cloud" OR cloud) (credits OR startup OR Activate) when:1d',
+                limit=max(limit, 40),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
         )
+        rss_items = [*qu_batches[0], *qu_batches[1]]
+    else:
+        query = f'site:quora.com "{keyword.strip()}" when:1d'
+        rss_items = await _fetch_google_news_rss(
+            query, limit=limit, user_agent=user_agent, http_client=http_client, allow_cache=False
+        )
+        if not rss_items:
+            rss_items = await _fetch_google_news_rss(
+                f"site:quora.com {keyword.strip()} when:1d",
+                limit=limit,
+                user_agent=user_agent,
+                http_client=http_client,
+                allow_cache=False,
+            )
 
     posts: list[RawPost] = []
     seen_urls: set[str] = set()
@@ -554,27 +583,35 @@ async def fetch_linkedin_public_posts(
         return []
 
     owns = http_client is None
-    query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
-    rss_items = await _fetch_google_news_rss(
-        query, limit=limit, user_agent=user_agent, http_client=http_client, allow_cache=owns
-    )
-    if not rss_items:
-        rss_items = await _fetch_google_news_rss(
-            f"site:linkedin.com {keyword.strip()} when:1d",
-            limit=limit,
-            user_agent=user_agent,
-            http_client=http_client,
-            allow_cache=owns,
-        )
     if owns:
-        broad_li = await _fetch_google_news_rss(
-            'site:linkedin.com (AWS OR Azure OR "Google Cloud") (credits OR Activate OR startup OR Founders) when:1d',
-            limit=max(limit, 50),
-            user_agent=user_agent,
-            http_client=http_client,
-            allow_cache=True,
+        li_batches = await asyncio.gather(
+            _fetch_google_news_rss(
+                '(site:linkedin.com/posts OR site:linkedin.com/pulse) ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits") when:1d',
+                limit=max(limit, 50),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
+            _fetch_google_news_rss(
+                'site:linkedin.com (AWS OR Azure OR "Google Cloud") (credits OR Activate OR startup OR Founders) when:1d',
+                limit=max(limit, 50),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
         )
-        rss_items = [*rss_items, *broad_li]
+        rss_items = [*li_batches[0], *li_batches[1]]
+    else:
+        query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
+        rss_items = await _fetch_google_news_rss(
+            query, limit=limit, user_agent=user_agent, http_client=http_client, allow_cache=False
+        )
+        if not rss_items:
+            rss_items = await _fetch_google_news_rss(
+                f"site:linkedin.com {keyword.strip()} when:1d",
+                limit=limit,
+                user_agent=user_agent,
+                http_client=http_client,
+                allow_cache=False,
+            )
 
     posts: list[RawPost] = []
     seen_urls: set[str] = set()
