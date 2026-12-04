@@ -17,7 +17,7 @@ INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("eligible", re.compile(r"\b(?:eligible|eligibility|qualify|qualifying)\b", re.IGNORECASE)),
     ("credits expire", re.compile(r"\bcredits?\s+(?:expire|expiring|expired|about\s+to\s+expire)\b", re.IGNORECASE)),
     ("out of credits", re.compile(r"\bout\s+of\s+(?:free\s+|cloud\s+|aws\s+|gcp\s+|azure\s+)?credits?\b", re.IGNORECASE)),
-    ("running out of credits", re.compile(r"\brunning\s+out\s+of\s+(?:free\s+|cloud\s+|aws\s+|gcp\s+|azure\s+)?credits?\b", re.IGNORECASE)),
+    ("running out of credits", re.compile(r"\b(?:running\s+out\s+of\s+(?:free\s+|cloud\s+|aws\s+|gcp\s+|azure\s+)?credits?|credits?\s+(?:running\s+out|low|ending|exhausted|depleted))\b", re.IGNORECASE)),
     ("free credits", re.compile(r"\bfree\s+(?:cloud\s+|aws\s+|gcp\s+|azure\s+)?credits?\b", re.IGNORECASE)),
     ("startup program", re.compile(r"\bstartup\s+program\b", re.IGNORECASE)),
     ("seeking", re.compile(r"\b(?:seeking|searching\s+for|trying\s+to\s+get|help\s+getting|where\s+can\s+(?:i|we))\b", re.IGNORECASE)),

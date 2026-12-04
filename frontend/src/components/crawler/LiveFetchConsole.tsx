@@ -69,7 +69,7 @@ export function LiveFetchConsole({
   onCrawlCompleted,
   onSelectLead,
   targetPlatforms,
-  defaultExpanded = false,
+  defaultExpanded = true,
 }: LiveFetchConsoleProps) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -90,6 +90,26 @@ export function LiveFetchConsole({
       }),
     refetchInterval: liveRunning ? 4_000 : autoRefreshEnabled ? 20_000 : false,
   });
+
+  // Fallback status polling ensures liveRunning always settles even if SSE drops through a proxy
+  const statusFallbackQuery = useQuery({
+    queryKey: ["crawler-status", "live-console-fallback"],
+    queryFn: () => api.getCrawlerStatus(),
+    refetchInterval: liveRunning ? 3_000 : false,
+    enabled: liveRunning,
+  });
+
+  useEffect(() => {
+    if (!liveRunning || !statusFallbackQuery.data) return;
+    if (statusFallbackQuery.data.status === "idle") {
+      setLiveRunning(false);
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      queryClient.invalidateQueries({ queryKey: ["leads"] });
+      queryClient.invalidateQueries({ queryKey: ["crawler-status"] });
+      queryClient.invalidateQueries({ queryKey: ["crawler-runs"] });
+      onCompletedRef.current?.();
+    }
+  }, [liveRunning, statusFallbackQuery.data, queryClient]);
   const [platformProgress, setPlatformProgress] = useState<
     Record<string, { state: "idle" | "running" | "done" | "skipped" | "failed"; detail: string }>
   >({

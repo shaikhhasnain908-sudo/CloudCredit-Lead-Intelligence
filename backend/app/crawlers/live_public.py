@@ -225,44 +225,47 @@ async def fetch_reddit_public_posts(
         mono_now = time.monotonic()
 
         if mono_now >= _ARCTIC_COOLDOWN_UNTIL:
+            sem = asyncio.Semaphore(2)
+
             async def _load_sub(sub: str) -> list[RawPost]:
                 global _ARCTIC_COOLDOWN_UNTIL
                 cached = _ARCTIC_SUB_CACHE.get(sub) if owns_client else None
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
                     return cached[1]
                 rows_collected: list[RawPost] = []
-                for api_url, kind in (
-                    (ARCTIC_SHIFT_URL, "submission"),
-                    ("https://arctic-shift.photon-reddit.com/api/comments/search", "comment"),
-                ):
-                    if time.monotonic() < _ARCTIC_COOLDOWN_UNTIL:
-                        break
-                    try:
-                        resp = await client.get(
-                            api_url,
-                            params={"subreddit": sub, "after": cutoff_epoch, "limit": 100},
-                            headers=headers,
-                        )
-                        if resp.status_code in {422, 429}:
-                            _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 45.0
-                            logger.info(
-                                "Arctic Shift cooldown triggered",
-                                extra={"status": resp.status_code, "subreddit": sub},
-                            )
+                async with sem:
+                    for api_url, kind in (
+                        (ARCTIC_SHIFT_URL, "submission"),
+                        ("https://arctic-shift.photon-reddit.com/api/comments/search", "comment"),
+                    ):
+                        if time.monotonic() < _ARCTIC_COOLDOWN_UNTIL:
                             break
-                        if resp.status_code != 200:
-                            continue
-                        for item in resp.json().get("data", []):
-                            if not isinstance(item, dict):
+                        try:
+                            resp = await client.get(
+                                api_url,
+                                params={"subreddit": sub, "after": cutoff_epoch, "limit": 60},
+                                headers=headers,
+                            )
+                            if resp.status_code == 429:
+                                _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 30.0
+                                logger.info(
+                                    "Arctic Shift cooldown triggered",
+                                    extra={"status": resp.status_code, "subreddit": sub},
+                                )
+                                break
+                            if resp.status_code != 200:
                                 continue
-                            post = _extract_reddit_item(item, source_name="arctic_shift", kind=kind)
-                            if post is not None and _is_within_last_hours(post.posted_at, max_age_hours):
-                                rows_collected.append(post)
-                    except Exception as exc:
-                        logger.debug(
-                            "Arctic Shift lookup error",
-                            extra={"subreddit": sub, "kind": kind, "error": str(exc)},
-                        )
+                            for item in resp.json().get("data", []):
+                                if not isinstance(item, dict):
+                                    continue
+                                post = _extract_reddit_item(item, source_name="arctic_shift", kind=kind)
+                                if post is not None and _is_within_last_hours(post.posted_at, max_age_hours):
+                                    rows_collected.append(post)
+                        except Exception as exc:
+                            logger.debug(
+                                "Arctic Shift lookup error",
+                                extra={"subreddit": sub, "kind": kind, "error": str(exc)},
+                            )
                 if owns_client and rows_collected:
                     _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), rows_collected)
                 return rows_collected
