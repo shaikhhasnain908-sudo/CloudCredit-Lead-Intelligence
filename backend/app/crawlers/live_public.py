@@ -42,6 +42,7 @@ PUBLIC_SUBREDDITS: tuple[str, ...] = (
 _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
+_RSS_CACHE: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
 _CACHE_TTL_SECONDS: float = 45.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
 
@@ -169,30 +170,29 @@ def _is_within_last_hours(dt: datetime | None, max_age_hours: float = MAX_LIVE_P
 
 
 def _matches_live_keyword(text: str, keyword: str) -> bool:
-    """Check whether a live <24h post mentions the target keyword or core cloud/credit tokens."""
+    """Check whether a live <24h post mentions the target keyword or high-signal cloud/credit tokens."""
     lowered = text.lower()
     cleaned_kw = keyword.strip().lower()
     if cleaned_kw and cleaned_kw in lowered:
         return True
     tokens = [t for t in re.findall(r"[a-z0-9]+", cleaned_kw) if len(t) >= 3 and t not in {"for", "and", "the", "program", "support"}]
-    if not tokens:
-        return False
-    matched_tokens = sum(1 for tok in tokens if tok in lowered)
-    if matched_tokens >= min(2, len(tokens)):
+    if tokens and sum(1 for tok in tokens if tok in lowered) >= min(2, len(tokens)):
         return True
-    return "credit" in lowered and any(c in lowered for c in ("aws", "gcp", "google cloud", "azure", "startup", "activate", "cloud"))
+    has_cloud = any(c in lowered for c in ("aws", "amazon web services", "gcp", "google cloud", "azure", "microsoft", "cloud", "ec2", "bedrock", "vertex"))
+    has_signal = any(s in lowered for s in ("credit", "credits", "activate", "founders hub", "startup", "free tier", "free-tier", "quota", "billing", "accelerator", "grant", "spend limit"))
+    return has_cloud and has_signal
 
 
 def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
-    """Pick highest-signal cloud & startup subreddits for a keyword."""
+    """Pick highest-signal cloud & startup subreddits for concurrent <24h discovery."""
     lower = keyword.lower()
     if "google" in lower or "gcp" in lower:
-        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents")
+        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI")
     if "azure" in lower or "microsoft" in lower:
-        return ("azure", "startups", "SaaS", "devops", "AI_Agents")
+        return ("azure", "startups", "SaaS", "devops", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI")
     if "aws" in lower:
-        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents")
-    return ("startups", "SaaS", "aws", "azure", "googlecloud", "Startup_Ideas", "SideProject")
+        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents", "SideProject", "devops", "ClaudeAI")
+    return ("startups", "SaaS", "aws", "azure", "googlecloud", "AI_Agents", "Startup_Ideas", "SideProject", "Entrepreneur", "ClaudeAI")
 
 
 async def fetch_reddit_public_posts(
@@ -225,51 +225,54 @@ async def fetch_reddit_public_posts(
         mono_now = time.monotonic()
 
         if mono_now >= _ARCTIC_COOLDOWN_UNTIL:
-            for sub in target_subs:
-                if len(collected) >= limit:
-                    break
-
-                cached = _ARCTIC_SUB_CACHE.get(sub) if http_client is None else None
-                sub_posts: list[RawPost] | None = None
+            async def _load_sub(sub: str) -> list[RawPost]:
+                global _ARCTIC_COOLDOWN_UNTIL
+                cached = _ARCTIC_SUB_CACHE.get(sub) if owns_client else None
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
-                    sub_posts = cached[1]
-
-                if sub_posts is None:
-                    sub_posts = []
-                    # Fetch recent <24h posts WITHOUT full-text `query=` to avoid Arctic Shift 422 Timeout
-                    for api_url, kind in (
-                        (ARCTIC_SHIFT_URL, "submission"),
-                        ("https://arctic-shift.photon-reddit.com/api/comments/search", "comment"),
-                    ):
-                        try:
-                            resp = await client.get(
-                                api_url,
-                                params={"subreddit": sub, "after": cutoff_epoch, "limit": 50},
-                                headers=headers,
+                    return cached[1]
+                rows_collected: list[RawPost] = []
+                for api_url, kind in (
+                    (ARCTIC_SHIFT_URL, "submission"),
+                    ("https://arctic-shift.photon-reddit.com/api/comments/search", "comment"),
+                ):
+                    if time.monotonic() < _ARCTIC_COOLDOWN_UNTIL:
+                        break
+                    try:
+                        resp = await client.get(
+                            api_url,
+                            params={"subreddit": sub, "after": cutoff_epoch, "limit": 100},
+                            headers=headers,
+                        )
+                        if resp.status_code in {422, 429}:
+                            _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 45.0
+                            logger.info(
+                                "Arctic Shift cooldown triggered",
+                                extra={"status": resp.status_code, "subreddit": sub},
                             )
-                            if resp.status_code in {422, 429}:
-                                _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 45.0
-                                logger.info(
-                                    "Arctic Shift cooldown triggered",
-                                    extra={"status": resp.status_code, "subreddit": sub},
-                                )
-                                break
-                            if resp.status_code != 200:
+                            break
+                        if resp.status_code != 200:
+                            continue
+                        for item in resp.json().get("data", []):
+                            if not isinstance(item, dict):
                                 continue
-                            for item in resp.json().get("data", []):
-                                if not isinstance(item, dict):
-                                    continue
-                                post = _extract_reddit_item(item, source_name="arctic_shift", kind=kind)
-                                if post is not None and _is_within_last_hours(post.posted_at, max_age_hours):
-                                    sub_posts.append(post)
-                        except Exception as exc:
-                            logger.debug(
-                                "Arctic Shift lookup error",
-                                extra={"subreddit": sub, "kind": kind, "error": str(exc)},
-                            )
-                    if http_client is None and sub_posts:
-                        _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), sub_posts)
+                            post = _extract_reddit_item(item, source_name="arctic_shift", kind=kind)
+                            if post is not None and _is_within_last_hours(post.posted_at, max_age_hours):
+                                rows_collected.append(post)
+                    except Exception as exc:
+                        logger.debug(
+                            "Arctic Shift lookup error",
+                            extra={"subreddit": sub, "kind": kind, "error": str(exc)},
+                        )
+                if owns_client and rows_collected:
+                    _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), rows_collected)
+                return rows_collected
 
+            if owns_client:
+                batches = await asyncio.gather(*[_load_sub(sub) for sub in target_subs])
+            else:
+                batches = [await _load_sub(sub) for sub in target_subs]
+
+            for sub_posts in batches:
                 for post in sub_posts:
                     if post.url in seen_urls:
                         continue
@@ -281,6 +284,8 @@ async def fetch_reddit_public_posts(
                     collected.append(post)
                     if len(collected) >= limit:
                         break
+                if len(collected) >= limit:
+                    break
 
         # Secondary PullPush lookup restricted strictly to `after=cutoff_epoch` (last 24h)
         if len(collected) < limit and time.monotonic() >= _PULLPUSH_COOLDOWN_UNTIL:
@@ -303,10 +308,10 @@ async def fetch_reddit_public_posts(
                             "sort": "desc",
                         },
                         headers=headers,
-                        timeout=7.0,
+                        timeout=3.0,
                     )
-                    if resp.status_code == 429:
-                        _PULLPUSH_COOLDOWN_UNTIL = time.monotonic() + 30.0
+                    if resp.status_code in {429, 502, 503, 504}:
+                        _PULLPUSH_COOLDOWN_UNTIL = time.monotonic() + 90.0
                         break
                     if resp.status_code != 200:
                         continue
@@ -324,19 +329,30 @@ async def fetch_reddit_public_posts(
                         if len(collected) >= limit:
                             break
                 except Exception as exc:
+                    _PULLPUSH_COOLDOWN_UNTIL = time.monotonic() + 90.0
                     logger.debug(
                         "PullPush lookup error",
                         extra={"endpoint": endpoint, "query": q, "error": str(exc)},
                     )
 
-        # Tertiary <24h Google News RSS fallback for indexed Reddit posts if few returned
+        # Tertiary <24h Google News RSS fallback for indexed Reddit posts if needed
         if len(collected) < limit:
             rss_items = await _fetch_google_news_rss(
                 f'site:reddit.com "{q}" when:1d',
                 limit=limit,
                 user_agent=user_agent,
                 http_client=client,
+                allow_cache=owns_client,
             )
+            if owns_client or not rss_items:
+                broad_rd = await _fetch_google_news_rss(
+                    "site:reddit.com (AWS OR Azure OR GCP OR Google Cloud OR startup) credits when:1d",
+                    limit=max(limit, 40),
+                    user_agent=user_agent,
+                    http_client=client,
+                    allow_cache=owns_client,
+                )
+                rss_items = [*rss_items, *broad_rd]
             for item in rss_items:
                 posted_at = _parse_rss_pubdate(item["pub_date"])
                 if not _is_within_last_hours(posted_at, max_age_hours):
@@ -352,7 +368,7 @@ async def fetch_reddit_public_posts(
                     continue
                 clean_title = re.sub(r"\s*[-–|]\s*Reddit\s*$", "", title, flags=re.IGNORECASE).strip()
                 text = f"{clean_title}\n{desc}".strip() if desc and desc.lower() not in clean_title.lower() else (clean_title or desc)
-                if not text:
+                if not text or not _matches_live_keyword(text, keyword):
                     continue
                 seen_urls.add(link)
                 collected.append(
@@ -381,8 +397,18 @@ async def _fetch_google_news_rss(
     limit: int = 20,
     user_agent: str = "CloudCreditLeadIntelligence/0.1",
     http_client: httpx.AsyncClient | None = None,
+    allow_cache: bool = True,
 ) -> list[dict[str, str | None]]:
     """Fetch and parse RSS items from Google News public RSS search."""
+    if allow_cache and http_client is None:
+        cached = _RSS_CACHE.get(query)
+        if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
+            return cached[1]
+    elif allow_cache:
+        cached = _RSS_CACHE.get(query)
+        if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
+            return cached[1]
+
     headers = {"User-Agent": user_agent, "Accept": "application/rss+xml, application/xml, text/xml"}
     owns_client = http_client is None
     client = http_client or httpx.AsyncClient(
@@ -394,11 +420,7 @@ async def _fetch_google_news_rss(
             params={"q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"},
             headers=headers,
         )
-        if resp.status_code != 200:
-            logger.warning(
-                "Google News RSS returned non-200 status",
-                extra={"status": resp.status_code, "query": query},
-            )
+        if resp.status_code != 200 or not resp.text.lstrip().startswith("<"):
             return []
         root = ET.fromstring(resp.text)
     except Exception as exc:
@@ -432,8 +454,10 @@ async def _fetch_google_news_rss(
                 "source_url": source_url,
             }
         )
-        if len(items) >= limit * 2:
+        if len(items) >= max(limit * 2, 100):
             break
+    if allow_cache and items:
+        _RSS_CACHE[query] = (time.monotonic(), items)
     return items
 
 
@@ -526,9 +550,10 @@ async def fetch_linkedin_public_posts(
     if limit <= 0:
         return []
 
+    owns = http_client is None
     query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
     rss_items = await _fetch_google_news_rss(
-        query, limit=limit, user_agent=user_agent, http_client=http_client
+        query, limit=limit, user_agent=user_agent, http_client=http_client, allow_cache=owns
     )
     if not rss_items:
         rss_items = await _fetch_google_news_rss(
@@ -536,7 +561,17 @@ async def fetch_linkedin_public_posts(
             limit=limit,
             user_agent=user_agent,
             http_client=http_client,
+            allow_cache=owns,
         )
+    if owns:
+        broad_li = await _fetch_google_news_rss(
+            'site:linkedin.com (AWS OR Azure OR "Google Cloud") (credits OR Activate OR startup OR Founders) when:1d',
+            limit=max(limit, 50),
+            user_agent=user_agent,
+            http_client=http_client,
+            allow_cache=True,
+        )
+        rss_items = [*rss_items, *broad_li]
 
     posts: list[RawPost] = []
     seen_urls: set[str] = set()
@@ -562,6 +597,8 @@ async def fetch_linkedin_public_posts(
         else:
             text = clean_title or clean_desc
         if not text or link in seen_urls:
+            continue
+        if owns and not _matches_live_keyword(text, keyword):
             continue
 
         seen_urls.add(link)

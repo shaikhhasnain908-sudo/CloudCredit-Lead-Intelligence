@@ -421,22 +421,22 @@ class CrawlerScheduler:
             num_terms = len(ordered_keywords)
             base_quota = max_posts // num_terms
             remainder = max_posts % num_terms
-            platform_deadline = asyncio.get_running_loop().time() + 20.0
+            platform_deadline = asyncio.get_running_loop().time() + 45.0
 
             for idx, kw in enumerate(ordered_keywords):
                 remaining = max_posts - len(collected)
                 if remaining <= 0:
                     break
-                if effective_mode == "live" and idx >= 2 and asyncio.get_running_loop().time() >= platform_deadline:
+                if effective_mode == "live" and idx >= 4 and asyncio.get_running_loop().time() >= platform_deadline:
                     logger.info(
                         "Platform live-fetch time budget reached; proceeding with collected posts",
                         extra={"platform": platform.value, "collected": len(collected)},
                     )
                     break
-                kw_quota = base_quota + (1 if idx < remainder else 0)
+                kw_quota = max(10, base_quota + (1 if idx < remainder else 0))
                 if kw_quota <= 0:
                     continue
-                batch = await crawler.search(kw.term, limit=min(remaining, kw_quota))
+                batch = await crawler.search(kw.term, limit=kw_quota)
                 new_in_kw = 0
                 for post in batch:
                     norm = normalize_source_url(post.url)

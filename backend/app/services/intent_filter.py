@@ -22,6 +22,11 @@ INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("startup program", re.compile(r"\bstartup\s+program\b", re.IGNORECASE)),
     ("seeking", re.compile(r"\b(?:seeking|searching\s+for|trying\s+to\s+get|help\s+getting|where\s+can\s+(?:i|we))\b", re.IGNORECASE)),
     ("cloud bill", re.compile(r"\b(?:cloud\s+bill|aws\s+bill|burning\s+through|gpu\s+(?:cost|costs|training))\b", re.IGNORECASE)),
+    ("acquire or manage credits", re.compile(r"\b(?:acquire|govern|redeem|claim|upgrade|upgrading|unlock|maximize|secure)\b", re.IGNORECASE)),
+    ("startup or accelerator", re.compile(r"\b(?:opened\s+applications|applications?\s+open|accelerator|raised?|raising|bootstrapped|founders?\s+hub|moved\s+from|starting\s+your\s+own|indie\s+hacker)\b", re.IGNORECASE)),
+    ("account or quota or billing", re.compile(r"\b(?:free[\s-]tier|new\s+account|spend\s+limit|quotas?|billing|pay-as-you-go|payment\s+threshold|support\s+case|account\s+suspended)\b", re.IGNORECASE)),
+    ("credit incentive amount", re.compile(r"\$\s?\d+[kKmM]?(?:,\d{3})*\s+(?:in\s+)?(?:aws|gcp|google\s+cloud|azure|cloud)?\s*credits?\b", re.IGNORECASE)),
+    ("buyer question", re.compile(r"\b(?:what\s+can\s+(?:a|we|i)|should\s+(?:i|we)|any\s+(?:tips|advice|suggestions?|recommendations?)|feedback\s+on)\b", re.IGNORECASE)),
 )
 
 _SPAM_EXCLUSIONS: tuple[re.Pattern[str], ...] = (

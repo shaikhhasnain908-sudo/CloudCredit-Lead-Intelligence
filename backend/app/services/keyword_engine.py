@@ -235,15 +235,29 @@ class KeywordEngine:
             if _build_keyword_regex(term).search(normalized_text):
                 return term
 
-            # Allow reversed 2-token proximity (e.g., "credits on AWS" matches "AWS credits")
+            # Allow proximity matching (e.g., "credits on AWS", "Amazon Web Services (AWS) credits", "Google ... startups")
             tokens = [t for t in _normalize_text(term).split() if t]
             if len(tokens) == 2:
                 first_opts = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[0], (tokens[0] + "s?", tokens[0])))
                 second_opts = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[1], (tokens[1] + "s?", tokens[1])))
-                reversed_rx = re.compile(
-                    rf"\b(?:{second_opts})\s+(?:\w+\s+){{0,3}}(?:{first_opts})\b",
+                forward_rx = re.compile(
+                    rf"\b(?:{first_opts})\s+(?:\w+\s+){{0,8}}(?:{second_opts})\b",
                     flags=re.IGNORECASE,
                 )
-                if reversed_rx.search(normalized_text):
+                reversed_rx = re.compile(
+                    rf"\b(?:{second_opts})\s+(?:\w+\s+){{0,8}}(?:{first_opts})\b",
+                    flags=re.IGNORECASE,
+                )
+                if forward_rx.search(normalized_text) or reversed_rx.search(normalized_text):
+                    return term
+            elif len(tokens) == 3:
+                p0 = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[0], (tokens[0] + "s?", tokens[0])))
+                p1 = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[1], (tokens[1] + "s?", tokens[1])))
+                p2 = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[2], (tokens[2] + "s?", tokens[2])))
+                if (
+                    re.search(rf"\b(?:{p0})\b", normalized_text, re.IGNORECASE)
+                    and re.search(rf"\b(?:{p1})\b", normalized_text, re.IGNORECASE)
+                    and re.search(rf"\b(?:{p2})\b", normalized_text, re.IGNORECASE)
+                ):
                     return term
         return None
