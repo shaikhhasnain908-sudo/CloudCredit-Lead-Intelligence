@@ -12,22 +12,46 @@ SERPAPI_ENDPOINT = "https://serpapi.com/search.json"
 
 
 def parse_relative_or_iso_date(raw_date: str | None) -> datetime | None:
-    """Best-effort parser for SERP organic date strings (e.g. '3 days ago', 'Nov 12, 2026')."""
+    """Best-effort parser for SERP organic date strings (e.g. '3 hours ago', 'Nov 12, 2026')."""
     if not raw_date:
         return None
     cleaned = raw_date.strip()
     now = datetime.now(timezone.utc)
+    lowered = cleaned.lower()
 
-    rel_match = re.match(r"^(\d+)\s+(minute|hour|day|week|month)s?\s+ago$", cleaned, re.IGNORECASE)
+    if lowered in {"just now", "moments ago", "today"}:
+        return now
+    if lowered == "yesterday":
+        return now - timedelta(days=1)
+
+    rel_match = re.match(
+        r"^(\d+)\s*(?:second|sec|s|minute|min|m|hour|hr|h|day|d|week|wk|w|month|mo|year|yr)s?\s+ago\b",
+        cleaned,
+        re.IGNORECASE,
+    )
     if rel_match:
         qty = int(rel_match.group(1))
-        unit = rel_match.group(2).lower()
-        days_map = {"minute": 0, "hour": 0, "day": 1, "week": 7, "month": 30}
-        if unit == "minute":
+        unit_token = rel_match.group(0).lower()
+        if any(k in unit_token for k in ("second", "sec")):
+            return now - timedelta(seconds=qty)
+        if any(k in unit_token for k in ("minute", "min")) or re.match(r"^\d+\s*m\s+ago", unit_token):
             return now - timedelta(minutes=qty)
-        if unit == "hour":
+        if any(k in unit_token for k in ("hour", "hr")) or re.match(r"^\d+\s*h\s+ago", unit_token):
             return now - timedelta(hours=qty)
-        return now - timedelta(days=qty * days_map[unit])
+        if "day" in unit_token or re.match(r"^\d+\s*d\s+ago", unit_token):
+            return now - timedelta(days=qty)
+        if "week" in unit_token or "wk" in unit_token or re.match(r"^\d+\s*w\s+ago", unit_token):
+            return now - timedelta(days=qty * 7)
+        if "month" in unit_token or "mo" in unit_token:
+            return now - timedelta(days=qty * 30)
+        if "year" in unit_token or "yr" in unit_token:
+            return now - timedelta(days=qty * 365)
+
+    try:
+        iso_dt = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
+        return iso_dt if iso_dt.tzinfo is not None else iso_dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        pass
 
     for fmt in ("%b %d, %Y", "%B %d, %Y", "%Y-%m-%d"):
         try:
@@ -37,12 +61,25 @@ def parse_relative_or_iso_date(raw_date: str | None) -> datetime | None:
     return None
 
 
+def extract_serp_item_date(item: dict[str, Any]) -> datetime | None:
+    """Parse SERP item date from `date` metadata or snippet prefix (e.g. '4 hours ago — ...')."""
+    parsed = parse_relative_or_iso_date(str(item.get("date") or ""))
+    if parsed is not None:
+        return parsed
+    snippet = str(item.get("snippet") or "").strip()
+    prefix = re.match(r"^(\d+\s+(?:second|sec|minute|min|hour|hr|day|week)s?\s+ago|just now|yesterday)\b", snippet, re.IGNORECASE)
+    if prefix:
+        return parse_relative_or_iso_date(prefix.group(1))
+    return None
+
+
 async def fetch_serpapi_results(
     crawler: BaseCrawler,
     *,
     api_key: str | None,
     query: str,
     num_results: int = 10,
+    tbs: str | None = "qdr:d",
     http_client: httpx.AsyncClient | None = None,
 ) -> list[dict[str, Any]]:
     """Execute a rate-limited, backoff-protected SerpAPI organic search query."""
@@ -51,12 +88,14 @@ async def fetch_serpapi_results(
             f"SERP_API_KEY is not configured for {crawler.platform.value} public search."
         )
 
-    params = {
+    params: dict[str, Any] = {
         "engine": "google",
         "q": query,
         "num": max(1, min(num_results, 20)),
         "api_key": api_key.strip(),
     }
+    if tbs and tbs.strip():
+        params["tbs"] = tbs.strip()
     headers = {"User-Agent": crawler.user_agent}
 
     async def _do_request() -> list[dict[str, Any]]:

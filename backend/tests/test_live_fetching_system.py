@@ -305,3 +305,61 @@ def test_scorer_detects_dollar_ask_and_startup_context() -> None:
     )
     assert warm_dollar.score in {LeadScore.WARM, LeadScore.HOT}
 
+
+async def test_serpapi_passes_24h_tbs_qdr_d_and_parses_hourly_timestamps() -> None:
+    from app.crawlers.linkedin import LinkedInCrawler
+    from app.crawlers.quora import QuoraCrawler
+    from app.crawlers.serp_client import extract_serp_item_date
+
+    captured_params: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_params.append(dict(request.url.params))
+        q = request.url.params.get("q", "")
+        if "quora.com" in q:
+            return httpx.Response(
+                200,
+                json={
+                    "organic_results": [
+                        {
+                            "link": "https://www.quora.com/How-do-startups-get-AWS-Activate-credits",
+                            "title": "How do startups get AWS Activate credits? - Quora",
+                            "snippet": "4 hours ago — Looking for AWS Activate credits for our seed stage team.",
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "organic_results": [
+                    {
+                        "link": "https://www.linkedin.com/posts/founder-xyz_aws-credits-activity-123",
+                        "title": "Founder X posted on LinkedIn: Need GCP credits urgently",
+                        "snippet": "Seeking Google Cloud startup credits.",
+                        "date": "2 hours ago",
+                    }
+                ]
+            },
+        )
+
+    cfg = Settings(
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+        DEMO_MODE=False,
+        SERP_API_KEY="test-serp-key",
+        CRAWLER_RATE_LIMIT_DELAY_SECONDS=0.0,
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        li = LinkedInCrawler(settings=cfg, http_client=client, rate_limit_delay=0.0, backoff_base_seconds=0.0)
+        qu = QuoraCrawler(settings=cfg, http_client=client, rate_limit_delay=0.0, backoff_base_seconds=0.0)
+        li_posts = await li.search("GCP credits", limit=5)
+        qu_posts = await qu.search("AWS Activate", limit=5)
+
+    assert len(captured_params) == 2
+    assert all(p.get("tbs") == "qdr:d" for p in captured_params)
+    assert len(li_posts) == 1 and li_posts[0].posted_at is not None
+    assert len(qu_posts) == 1 and qu_posts[0].posted_at is not None
+    assert extract_serp_item_date({"date": "just now"}) is not None
+

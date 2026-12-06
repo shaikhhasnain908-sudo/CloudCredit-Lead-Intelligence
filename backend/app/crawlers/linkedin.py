@@ -19,7 +19,11 @@ import httpx
 from app.core.config import Settings
 from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
 from app.crawlers.live_public import fetch_linkedin_public_posts
-from app.crawlers.serp_client import fetch_serpapi_results, parse_relative_or_iso_date
+from app.crawlers.serp_client import (
+    extract_serp_item_date,
+    fetch_serpapi_results,
+    parse_relative_or_iso_date,
+)
 from app.models.enums import Platform
 
 logger = logging.getLogger(__name__)
@@ -76,13 +80,14 @@ class LinkedInCrawler(BaseCrawler):
                 "SERP_API_KEY not configured for LinkedIn public discovery; use manual CSV/JSON import or configure SERP_API_KEY."
             )
 
-        query = f'(site:linkedin.com/posts OR site:linkedin.com/feed/update) "{keyword}"'
+        query = f'(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) "{keyword}"'
         try:
             organic = await fetch_serpapi_results(
                 self,
                 api_key=self.settings.SERP_API_KEY,
                 query=query,
                 num_results=min(limit, 20),
+                tbs="qdr:d",
                 http_client=self._http_client,
             )
         except Exception as exc:
@@ -114,7 +119,7 @@ class LinkedInCrawler(BaseCrawler):
                     author_name=self._extract_author_from_title(title),
                     author_handle=None,
                     text=text,
-                    posted_at=parse_relative_or_iso_date(item.get("date")),
+                    posted_at=extract_serp_item_date(item) or parse_relative_or_iso_date(item.get("date")),
                     metadata={"source": "serpapi"},
                 )
             )

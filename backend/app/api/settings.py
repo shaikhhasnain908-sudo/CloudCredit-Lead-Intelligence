@@ -92,7 +92,7 @@ def _build_platform_status(settings_row: CrawlerSettings) -> dict[str, PlatformC
                 "Live SerpAPI public LinkedIn search configured (+ manual CSV/JSON import)."
                 if has_serp
                 else (
-                    "Live Public Google News RSS (site:linkedin.com/posts) active (+ manual CSV/JSON import)."
+                    "Limited Google News RSS (site:linkedin.com/posts) + CSV/JSON import active; configure SERP_API_KEY for full <24h LinkedIn feed search."
                     if use_public_fallback
                     else "SERP_API_KEY missing — automated search skipped; use manual CSV/JSON import."
                 )
@@ -106,7 +106,7 @@ def _build_platform_status(settings_row: CrawlerSettings) -> dict[str, PlatformC
                 "Live SerpAPI public Quora search configured."
                 if has_serp
                 else (
-                    "Live Public Google News RSS (site:quora.com) fetching active (zero-key)."
+                    "Limited Google News RSS (site:quora.com) fallback active; configure SERP_API_KEY for full <24h Quora Q&A search."
                     if use_public_fallback
                     else "SERP_API_KEY missing — live Quora crawl will be skipped."
                 )
@@ -396,18 +396,18 @@ async def get_connectors_health(
             category="crawler",
             status=(
                 "working"
-                if (has_serp or (use_public_fallback and (not probe or gnews_ok)))
+                if has_serp
                 else ("fallback_active" if use_public_fallback else "key_missing")
             ),
             key_configured=has_serp,
             engine="serpapi" if has_serp else ("google_news_rss" if use_public_fallback else "unconfigured"),
             detail=(
-                "SerpAPI key configured for Quora discovery."
+                "SerpAPI key configured for Quora <24h discovery."
                 if has_serp
                 else (
-                    "Zero-key Google News RSS (site:quora.com) verified active."
+                    "Google News RSS (site:quora.com) fallback active; Quora Q&A search requires SERP_API_KEY for full <24h results."
                     if (not probe or gnews_ok)
-                    else "Google News RSS probe failed; check outbound network access."
+                    else "Google News RSS probe failed and SERP_API_KEY is not set."
                 )
             ),
             latency_ms=gnews_ms,
@@ -420,18 +420,18 @@ async def get_connectors_health(
             category="crawler",
             status=(
                 "working"
-                if (has_serp or (use_public_fallback and (not probe or gnews_ok)))
+                if has_serp
                 else ("fallback_active" if use_public_fallback else "key_missing")
             ),
             key_configured=has_serp,
             engine="serpapi" if has_serp else ("google_news_rss" if use_public_fallback else "unconfigured"),
             detail=(
-                "SerpAPI key configured for LinkedIn discovery (+ CSV/JSON import)."
+                "SerpAPI key configured for LinkedIn <24h discovery (+ CSV/JSON import)."
                 if has_serp
                 else (
-                    "Zero-key Google News RSS (site:linkedin.com/posts) + CSV/JSON import active."
+                    "Google News RSS (site:linkedin.com/posts) + CSV/JSON import active; configure SERP_API_KEY for full <24h LinkedIn feed search."
                     if (not probe or gnews_ok)
-                    else "Google News RSS probe failed; manual CSV/JSON import still works."
+                    else "Google News RSS probe failed and SERP_API_KEY is not set; CSV/JSON import still works."
                 )
             ),
             latency_ms=gnews_ms,

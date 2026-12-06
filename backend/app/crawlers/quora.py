@@ -11,7 +11,11 @@ import httpx
 from app.core.config import Settings
 from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
 from app.crawlers.live_public import fetch_quora_public_posts
-from app.crawlers.serp_client import fetch_serpapi_results, parse_relative_or_iso_date
+from app.crawlers.serp_client import (
+    extract_serp_item_date,
+    fetch_serpapi_results,
+    parse_relative_or_iso_date,
+)
 from app.models.enums import Platform
 
 logger = logging.getLogger(__name__)
@@ -105,6 +109,7 @@ class QuoraCrawler(BaseCrawler):
                 api_key=self.settings.SERP_API_KEY,
                 query=query,
                 num_results=min(limit, 20),
+                tbs="qdr:d",
                 http_client=self._http_client,
             )
         except Exception as exc:
@@ -140,7 +145,7 @@ class QuoraCrawler(BaseCrawler):
                     author_name=None,
                     author_handle=None,
                     text=text,
-                    posted_at=parse_relative_or_iso_date(item.get("date")),
+                    posted_at=extract_serp_item_date(item) or parse_relative_or_iso_date(item.get("date")),
                     metadata={"source": "playwright" if enriched else "serpapi"},
                 )
             )

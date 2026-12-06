@@ -929,7 +929,7 @@ export default function CrawlerSettingsPage() {
                         "text-[10px] uppercase",
                         conn.status === "working"
                           ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
-                          : conn.status === "fallback_active"
+                          : conn.status === "fallback_active" && conn.category === "llm"
                             ? "border-primary/30 bg-[var(--brand-primary-soft)] text-primary dark:text-teal-300"
                             : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
                       )}
@@ -937,7 +937,9 @@ export default function CrawlerSettingsPage() {
                       {conn.status === "working"
                         ? "Working"
                         : conn.status === "fallback_active"
-                          ? "Zero-Key Ready"
+                          ? conn.category === "crawler"
+                            ? "RSS Limited · Key Needed"
+                            : "Zero-Key Ready"
                           : conn.status === "key_missing"
                             ? "Key Optional"
                             : "Degraded"}

@@ -194,12 +194,12 @@ def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
     """Pick highest-signal cloud & startup subreddits for concurrent <24h discovery."""
     lower = keyword.lower()
     if "google" in lower or "gcp" in lower:
-        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI", "Startup_Ideas", "OpenAI")
+        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents", "Entrepreneur", "SideProject", "indiehackers", "microsaas", "ClaudeAI", "Startup_Ideas", "OpenAI")
     if "azure" in lower or "microsoft" in lower:
-        return ("azure", "startups", "SaaS", "devops", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI", "Startup_Ideas", "OpenAI")
+        return ("azure", "startups", "SaaS", "devops", "AI_Agents", "Entrepreneur", "SideProject", "indiehackers", "microsaas", "ClaudeAI", "Startup_Ideas", "OpenAI")
     if "aws" in lower:
-        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents", "SideProject", "devops", "ClaudeAI", "Startup_Ideas", "OpenAI")
-    return ("startups", "SaaS", "aws", "azure", "googlecloud", "AI_Agents", "Startup_Ideas", "SideProject", "Entrepreneur", "OpenAI", "ClaudeAI", "cloudcomputing")
+        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents", "SideProject", "devops", "indiehackers", "microsaas", "ClaudeAI", "Startup_Ideas", "OpenAI")
+    return ("startups", "SaaS", "aws", "azure", "googlecloud", "AI_Agents", "Startup_Ideas", "SideProject", "indiehackers", "microsaas", "Entrepreneur", "OpenAI", "ClaudeAI", "cloudcomputing")
 
 
 async def fetch_reddit_public_posts(
@@ -607,13 +607,19 @@ async def fetch_linkedin_public_posts(
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:linkedin.com AWS startup OR credits OR Activate OR cloud when:1d',
-                limit=max(limit, 60),
+                'site:linkedin.com/posts ("credits" OR "Activate" OR "Founders Hub" OR "startup credits") when:1d',
+                limit=max(limit, 80),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
+            _fetch_google_news_rss(
+                'site:linkedin.com "credits" startup when:1d',
+                limit=max(limit, 80),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
         )
-        rss_items = [*li_batches[0], *li_batches[1], *li_batches[2]]
+        rss_items = [*li_batches[0], *li_batches[1], *li_batches[2], *li_batches[3], *li_batches[4]]
     else:
         query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
         rss_items = await _fetch_google_news_rss(
