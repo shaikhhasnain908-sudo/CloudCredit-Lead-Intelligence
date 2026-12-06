@@ -363,3 +363,26 @@ async def test_serpapi_passes_24h_tbs_qdr_d_and_parses_hourly_timestamps() -> No
     assert len(qu_posts) == 1 and qu_posts[0].posted_at is not None
     assert extract_serp_item_date({"date": "just now"}) is not None
 
+
+async def test_live_linkedin_owns_client_batch_flattening(monkeypatch) -> None:
+    from app.crawlers import live_public
+
+    now_pub = format_datetime(datetime.now(timezone.utc) - timedelta(hours=1))
+
+    async def fake_rss(query: str, **kwargs):
+        return [
+            {
+                "title": "Founder Demo posted on LinkedIn: Looking for AWS credits",
+                "link": "https://news.google.com/rss/articles/li-batch-test",
+                "description": "Seeking AWS startup credits for our seed team.",
+                "pub_date": now_pub,
+                "source_name": "LinkedIn",
+                "source_url": "https://www.linkedin.com",
+            }
+        ]
+
+    monkeypatch.setattr(live_public, "_fetch_google_news_rss", fake_rss)
+    posts = await live_public.fetch_linkedin_public_posts("AWS credits", limit=5)
+    assert len(posts) == 1
+    assert posts[0].platform == Platform.LINKEDIN
+

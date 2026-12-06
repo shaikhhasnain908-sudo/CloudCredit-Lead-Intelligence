@@ -619,7 +619,7 @@ async def fetch_linkedin_public_posts(
                 allow_cache=True,
             ),
         )
-        rss_items = [*li_batches[0], *li_batches[1], *li_batches[2], *li_batches[3], *li_batches[4]]
+        rss_items = [item for batch in li_batches for item in batch]
     else:
         query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
         rss_items = await _fetch_google_news_rss(
