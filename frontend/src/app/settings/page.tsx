@@ -647,7 +647,7 @@ export default function CrawlerSettingsPage() {
         <Card className="min-w-0 lg:col-span-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+              <Clock className="h-4 w-4 text-primary dark:text-teal-400" aria-hidden="true" />
               Search Frequency & Limits
             </CardTitle>
             <CardDescription>
@@ -885,7 +885,7 @@ export default function CrawlerSettingsPage() {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+              <KeyRound className="h-4 w-4 text-primary dark:text-teal-400" aria-hidden="true" />
               API Keys &amp; Connector Diagnostics
             </CardTitle>
             <CardDescription>
@@ -920,7 +920,7 @@ export default function CrawlerSettingsPage() {
               {(connectorsHealthQuery.data?.connectors ?? []).map((conn) => (
                 <div
                   key={conn.name}
-                  className="flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-muted/25 p-3.5 text-xs"
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-border/80 bg-muted/25 p-3.5 text-xs dark:border-white/[0.08] dark:bg-white/[0.025]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">{conn.name}</span>
@@ -962,7 +962,7 @@ export default function CrawlerSettingsPage() {
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <Tag className="h-4 w-4 text-primary" aria-hidden="true" />
+              <Tag className="h-4 w-4 text-primary dark:text-teal-400" aria-hidden="true" />
               Keyword Engine ({data.keywords.length})
             </CardTitle>
             <CardDescription>

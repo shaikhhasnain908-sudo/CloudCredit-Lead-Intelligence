@@ -159,8 +159,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "group relative flex min-h-[44px] items-center gap-3 rounded-[10px] px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-h-[38px]",
                   isActive
-                    ? "bg-[var(--brand-primary-soft)] font-semibold text-primary dark:text-teal-300"
-                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
+                    ? "bg-[var(--brand-primary-soft)] font-semibold text-primary dark:bg-white/[0.07] dark:text-white dark:shadow-[inset_0_0_0_1px_rgba(45,212,191,0.22)]"
+                    : "text-muted-foreground hover:bg-muted/80 hover:text-foreground dark:hover:bg-white/[0.05]",
                   !tabletExpanded && "md:justify-center md:px-2",
                   desktopCollapsed ? "lg:justify-center lg:px-2" : "lg:justify-start lg:px-3"
                 )}
@@ -168,7 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary"
+                    className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary dark:bg-teal-400"
                   />
                 )}
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -210,7 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside
         aria-label="Sidebar navigation"
         className={cn(
-          "hidden shrink-0 border-r border-border bg-card/85 backdrop-blur-md transition-[width] duration-200 dark:bg-[#091020]/95 md:flex md:flex-col",
+          "hidden shrink-0 border-r border-border bg-card/85 backdrop-blur-md transition-[width] duration-200 dark:border-white/[0.08] dark:bg-[#0C0F16]/95 md:flex md:flex-col",
           tabletExpanded ? "md:w-60" : "md:w-[68px]",
           desktopCollapsed ? "lg:w-[68px]" : "lg:w-60"
         )}
@@ -278,8 +278,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             desktopCollapsed ? "lg:hidden" : "lg:block"
           )}
         >
-          <div className="flex items-center gap-2.5 rounded-[10px] bg-muted/60 px-2.5 py-2">
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-xs font-semibold text-primary dark:text-teal-300">
+          <div className="flex items-center gap-2.5 rounded-[10px] bg-muted/60 px-2.5 py-2 dark:border dark:border-white/[0.07] dark:bg-white/[0.04]">
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary-soft)] text-xs font-semibold text-primary dark:bg-teal-500/20 dark:text-teal-300">
               {user.email.slice(0, 1).toUpperCase()}
             </span>
             <div className="min-w-0 flex-1">
@@ -347,8 +347,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className={cn(
                     "relative flex min-h-[44px] items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
-                      ? "bg-[var(--brand-primary-soft)] font-semibold text-primary dark:text-teal-300"
-                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                      ? "bg-[var(--brand-primary-soft)] font-semibold text-primary dark:bg-white/[0.07] dark:text-white dark:shadow-[inset_0_0_0_1px_rgba(45,212,191,0.22)]"
+                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground dark:hover:bg-white/[0.05]"
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -362,7 +362,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Sticky Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur-md safe-pt safe-px lg:px-6">
+        <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur-md safe-pt safe-px dark:border-white/[0.08] dark:bg-[#0B0E14]/90 lg:px-6">
           {mobileSearchOpen ? (
             <form
               onSubmit={handleGlobalSearch}
@@ -422,8 +422,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span className="truncate text-sm font-semibold">CloudCredit</span>
                 </Link>
 
-                <span className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-border/80 bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground xl:inline-flex">
-                  <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                <span className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-border/80 bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground dark:border-white/[0.09] dark:bg-white/[0.04] dark:text-slate-300 xl:inline-flex">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary dark:bg-teal-400" aria-hidden="true" />
                   {currentSectionLabel}
                 </span>
 
@@ -444,12 +444,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     placeholder="Search leads, companies, keywords..."
                     value={globalQuery}
                     onChange={(e) => setGlobalQuery(e.target.value)}
-                    className="bg-background/80 pl-9 pr-14"
+                    className="bg-background/80 pl-9 pr-14 dark:bg-[#141823]"
                   />
                   {mounted && (
                     <kbd
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground"
+                      className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-slate-400"
                     >
                       {isAppleOS ? "⌘K" : "Ctrl K"}
                     </kbd>

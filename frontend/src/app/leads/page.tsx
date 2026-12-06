@@ -452,7 +452,7 @@ function LeadsPageInner() {
                 status: e.target.value as LeadStatus,
               })
             }
-            className="min-h-[44px] rounded-full border border-border/90 bg-muted/50 px-2.5 text-base font-semibold text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0 md:h-7 md:text-[11px]"
+            className="min-h-[44px] rounded-full border border-border/90 bg-muted/50 px-2.5 text-base font-semibold text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/[0.12] dark:bg-[#171C28] dark:hover:border-teal-400/50 md:min-h-0 md:h-7 md:text-[11px]"
           >
             {STATUSES.map((st) => (
               <option key={st} value={st}>
@@ -692,7 +692,7 @@ function LeadsPageInner() {
             className="min-h-[44px] flex-1 sm:flex-initial md:min-h-0 md:h-9"
           >
             <RefreshCw
-              className={cn("h-3.5 w-3.5", autoSyncEnabled && "text-primary")}
+              className={cn("h-3.5 w-3.5", autoSyncEnabled && "text-primary dark:text-teal-400")}
               aria-hidden="true"
             />
             <span>{autoSyncEnabled ? "Live Sync: On" : "Live Sync: Off"}</span>
@@ -847,7 +847,7 @@ function LeadsPageInner() {
               aria-label="Filter by platform"
               value={filters.platform ?? ""}
               onChange={(e) => updateUrlParams({ platform: e.target.value as Platform | "" })}
-              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/[0.11] dark:bg-[#151923] dark:hover:border-teal-400/40"
             >
               <option value="">All Platforms</option>
               {PLATFORMS.map((p) => (
@@ -863,7 +863,7 @@ function LeadsPageInner() {
               onChange={(e) =>
                 updateUrlParams({ cloud_provider: e.target.value as CloudProvider | "" })
               }
-              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/[0.11] dark:bg-[#151923] dark:hover:border-teal-400/40"
             >
               <option value="">All Clouds</option>
               {CLOUDS.map((c) => (
@@ -877,7 +877,7 @@ function LeadsPageInner() {
               aria-label="Filter by keyword"
               value={filters.keyword ?? ""}
               onChange={(e) => updateUrlParams({ keyword: e.target.value })}
-              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/[0.11] dark:bg-[#151923] dark:hover:border-teal-400/40"
             >
               <option value="">All Keywords</option>
               {(keywordsQuery.data ?? []).map((kw) => (
@@ -891,7 +891,7 @@ function LeadsPageInner() {
               aria-label="Filter by score"
               value={filters.score ?? ""}
               onChange={(e) => updateUrlParams({ score: e.target.value as LeadScore | "" })}
-              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/[0.11] dark:bg-[#151923] dark:hover:border-teal-400/40"
             >
               <option value="">All Scores</option>
               {SCORES.map((s) => (
@@ -906,7 +906,7 @@ function LeadsPageInner() {
                 aria-label="Filter by status"
                 value={filters.status ?? ""}
                 onChange={(e) => updateUrlParams({ status: e.target.value as LeadStatus | "" })}
-                className="h-9 min-w-0 flex-1 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-9 min-w-0 flex-1 rounded-[10px] border border-input bg-card px-2.5 text-sm text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-white/[0.11] dark:bg-[#151923] dark:hover:border-teal-400/40"
               >
                 <option value="">All Statuses</option>
                 {STATUSES.map((st) => (
@@ -918,7 +918,7 @@ function LeadsPageInner() {
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 dark:border-white/[0.08]">
             <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
               <Button
                 type="button"
@@ -1128,7 +1128,7 @@ function LeadsPageInner() {
           {/* Tablet & Desktop Table (>=768px) with sticky header & sticky first column + smooth 2D scrolling */}
           {isDesktopOrTablet && (
           <Card className="hidden min-w-0 overflow-clip md:block">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 bg-muted/35 px-3.5 py-2 text-xs text-muted-foreground dark:border-white/[0.08] dark:bg-[#151A25]">
               <span>Scroll vertically &amp; horizontally through {tableData.length} visible lead(s)</span>
               <div className="flex items-center gap-1.5">
                 <Button
@@ -1167,7 +1167,7 @@ function LeadsPageInner() {
               className="relative max-h-[65dvh] min-h-[340px] w-full overflow-auto overscroll-contain touch-pan-x touch-pan-y scroll-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 z-30 border-b border-border/80 bg-muted/95 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur">
+                <thead className="sticky top-0 z-30 border-b border-border/80 bg-muted/95 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur dark:border-white/[0.1] dark:bg-[#171C28]/95 dark:text-slate-300">
                   {table.getHeaderGroups().map((headerGroup) => (
                     <tr key={headerGroup.id}>
                       {headerGroup.headers.map((header, idx) => (
@@ -1187,7 +1187,7 @@ function LeadsPageInner() {
                     </tr>
                   ))}
                 </thead>
-                <tbody className="divide-y divide-border/80">
+                <tbody className="divide-y divide-border/80 dark:divide-white/[0.06]">
                   {table.getRowModel().rows.map((row) => (
                     <tr
                       key={row.id}
@@ -1196,7 +1196,7 @@ function LeadsPageInner() {
                         setDrawerOpen(true);
                       }}
                       className={cn(
-                        "group cursor-pointer transition-colors hover:bg-primary/[0.04] dark:hover:bg-teal-400/[0.06]",
+                        "group cursor-pointer transition-colors hover:bg-primary/[0.04] dark:hover:bg-white/[0.03]",
                         row.getIsSelected() && "bg-[var(--brand-primary-soft)]/50"
                       )}
                     >
@@ -1211,7 +1211,7 @@ function LeadsPageInner() {
                                 "sticky left-0 z-10 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] dark:shadow-[2px_0_6px_-2px_rgba(0,0,0,0.45)]",
                                 row.getIsSelected()
                                   ? "bg-teal-50/95 dark:bg-teal-950/60"
-                                  : "bg-card group-hover:bg-muted/40"
+                                  : "bg-card group-hover:bg-muted/40 dark:bg-[#11151E] dark:group-hover:bg-[#171C28]"
                               )
                           )}
                         >

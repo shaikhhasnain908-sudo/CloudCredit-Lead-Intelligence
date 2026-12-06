@@ -255,7 +255,7 @@ export function LiveFetchConsole({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-                <Globe2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                <Globe2 className="h-4 w-4 text-primary dark:text-teal-400" aria-hidden="true" />
                 Live Fetching Engine
               </CardTitle>
               <Badge
@@ -301,7 +301,7 @@ export function LiveFetchConsole({
                 className="min-h-[44px] text-xs md:min-h-0 md:h-8"
               >
                 <RefreshCw
-                  className={cn("h-3.5 w-3.5", autoRefreshEnabled && "text-primary")}
+                  className={cn("h-3.5 w-3.5", autoRefreshEnabled && "text-primary dark:text-teal-400")}
                   aria-hidden="true"
                 />
                 {autoRefreshEnabled ? "Live Auto-Sync: On" : "Live Auto-Sync: Off"}
@@ -314,7 +314,7 @@ export function LiveFetchConsole({
               variant="secondary"
               disabled={liveRunning || triggerLiveMutation.isPending}
               onClick={() => triggerLiveMutation.mutate()}
-              className="min-h-[44px] border border-primary/25 bg-[var(--brand-primary-soft)] text-primary hover:bg-primary hover:text-primary-foreground dark:text-teal-200 md:min-h-0 md:h-8"
+              className="min-h-[44px] border border-primary/25 bg-[var(--brand-primary-soft)] text-primary hover:bg-primary hover:text-primary-foreground dark:border-teal-400/30 dark:bg-teal-500/15 dark:text-teal-200 dark:hover:bg-[#0F766E] dark:hover:text-white md:min-h-0 md:h-8"
             >
               {liveRunning || triggerLiveMutation.isPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
