@@ -113,7 +113,11 @@ def _extract_reddit_item(item: dict, *, source_name: str, kind: str = "submissio
         body = str(item.get("body") or "").strip()
         if not body or body in {"[deleted]", "[removed]"}:
             return None
-        text = body
+        subreddit_ctx = str(item.get("subreddit") or "").strip()
+        if subreddit_ctx and subreddit_ctx.lower() not in body.lower():
+            text = f"[r/{subreddit_ctx}] {body}"
+        else:
+            text = body
     else:
         title = str(item.get("title") or "").strip()
         selftext = str(item.get("selftext") or "").strip()
@@ -187,12 +191,12 @@ def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
     """Pick highest-signal cloud & startup subreddits for concurrent <24h discovery."""
     lower = keyword.lower()
     if "google" in lower or "gcp" in lower:
-        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI")
+        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI", "Startup_Ideas", "OpenAI")
     if "azure" in lower or "microsoft" in lower:
-        return ("azure", "startups", "SaaS", "devops", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI")
+        return ("azure", "startups", "SaaS", "devops", "AI_Agents", "Entrepreneur", "SideProject", "ClaudeAI", "Startup_Ideas", "OpenAI")
     if "aws" in lower:
-        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents", "SideProject", "devops", "ClaudeAI")
-    return ("startups", "SaaS", "aws", "azure", "googlecloud", "AI_Agents", "Startup_Ideas", "SideProject", "Entrepreneur", "ClaudeAI")
+        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents", "SideProject", "devops", "ClaudeAI", "Startup_Ideas", "OpenAI")
+    return ("startups", "SaaS", "aws", "azure", "googlecloud", "AI_Agents", "Startup_Ideas", "SideProject", "Entrepreneur", "OpenAI", "ClaudeAI", "cloudcomputing")
 
 
 async def fetch_reddit_public_posts(
@@ -401,6 +405,7 @@ async def fetch_reddit_public_posts(
         if owns_client:
             await client.aclose()
 
+    collected.sort(key=lambda p: p.posted_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return collected[:limit]
 
 
@@ -556,6 +561,7 @@ async def fetch_quora_public_posts(
         )
         if len(posts) >= limit:
             break
+    posts.sort(key=lambda p: p.posted_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return posts
 
 
@@ -592,8 +598,8 @@ async def fetch_linkedin_public_posts(
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:linkedin.com (AWS OR Azure OR "Google Cloud") (credits OR Activate OR startup OR Founders) when:1d',
-                limit=max(limit, 50),
+                'site:linkedin.com (AWS OR Azure OR "Google Cloud" OR GCP) (credits OR Activate OR startup OR Founders OR accelerator OR funding) when:1d',
+                limit=max(limit, 60),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
@@ -655,4 +661,5 @@ async def fetch_linkedin_public_posts(
         )
         if len(posts) >= limit:
             break
+    posts.sort(key=lambda p: p.posted_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     return posts

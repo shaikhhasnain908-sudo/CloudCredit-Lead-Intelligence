@@ -14,11 +14,11 @@ export function ScoreBadge({ score, className }: { score: LeadScore; className?:
     return (
       <Badge
         className={cn(
-          "border-red-500/25 bg-red-500/10 font-semibold text-red-700 dark:border-red-400/25 dark:bg-red-400/15 dark:text-red-300",
+          "border-red-500/25 bg-red-500/10 font-semibold text-red-700 dark:border-red-400/45 dark:bg-red-500/20 dark:text-red-200",
           className
         )}
       >
-        <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-400" aria-hidden="true" />
+        <span className="h-1.5 w-1.5 rounded-full bg-red-600 dark:bg-red-300" aria-hidden="true" />
         HOT
       </Badge>
     );
@@ -27,12 +27,12 @@ export function ScoreBadge({ score, className }: { score: LeadScore; className?:
     return (
       <Badge
         className={cn(
-          "border-amber-500/25 bg-amber-500/10 font-semibold text-amber-800 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-200",
+          "border-amber-500/25 bg-amber-500/10 font-semibold text-amber-800 dark:border-amber-400/45 dark:bg-amber-500/20 dark:text-amber-100",
           className
         )}
       >
         <span
-          className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-400"
+          className="h-1.5 w-1.5 rounded-full bg-amber-600 dark:bg-amber-300"
           aria-hidden="true"
         />
         WARM
@@ -42,12 +42,12 @@ export function ScoreBadge({ score, className }: { score: LeadScore; className?:
   return (
     <Badge
       className={cn(
-        "border-blue-500/25 bg-blue-500/10 font-semibold text-blue-700 dark:border-blue-400/25 dark:bg-blue-400/15 dark:text-blue-300",
+        "border-blue-500/25 bg-blue-500/10 font-semibold text-blue-700 dark:border-blue-400/45 dark:bg-blue-500/20 dark:text-blue-200",
         className
       )}
     >
       <span
-        className="h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400"
+        className="h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-300"
         aria-hidden="true"
       />
       COLD
@@ -63,10 +63,10 @@ export function CloudBadge({
   className?: string;
 }) {
   const styles: Record<CloudProvider, string> = {
-    AWS: "border-orange-500/25 bg-orange-500/10 text-amber-800 dark:border-orange-400/25 dark:bg-orange-400/15 dark:text-amber-200",
-    GCP: "border-blue-500/25 bg-blue-500/10 text-blue-700 dark:border-blue-400/25 dark:bg-blue-400/15 dark:text-blue-300",
+    AWS: "border-orange-500/25 bg-orange-500/10 text-amber-800 dark:border-orange-400/45 dark:bg-orange-500/20 dark:text-amber-200",
+    GCP: "border-blue-500/25 bg-blue-500/10 text-blue-700 dark:border-blue-400/45 dark:bg-blue-500/20 dark:text-blue-200",
     AZURE:
-      "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:border-sky-400/25 dark:bg-sky-400/15 dark:text-sky-300",
+      "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:border-sky-400/45 dark:bg-sky-500/20 dark:text-sky-200",
   };
   return (
     <Badge className={cn("font-mono text-[11px]", styles[provider], className)}>
@@ -142,12 +142,12 @@ export function PlatformIcon({
 
 export function StatusBadge({ status, className }: { status: LeadStatus; className?: string }) {
   const styles: Record<LeadStatus, string> = {
-    NEW: "border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/30 dark:text-teal-300",
-    CONTACTED: "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:border-sky-400/25 dark:text-sky-300",
+    NEW: "border-primary/25 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/45 dark:text-teal-200",
+    CONTACTED: "border-sky-500/25 bg-sky-500/10 text-sky-800 dark:border-sky-400/45 dark:bg-sky-500/20 dark:text-sky-200",
     QUALIFIED:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:text-emerald-300",
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/45 dark:bg-emerald-500/20 dark:text-emerald-200",
     DISCARDED:
-      "border-slate-400/35 bg-slate-500/10 text-slate-700 dark:border-slate-500/35 dark:text-slate-300",
+      "border-slate-400/35 bg-slate-500/10 text-slate-700 dark:border-slate-400/45 dark:bg-slate-500/20 dark:text-slate-200",
   };
   return <Badge className={cn(styles[status], className)}>{status}</Badge>;
 }
@@ -155,19 +155,19 @@ export function StatusBadge({ status, className }: { status: LeadStatus; classNa
 export function CrawlerRunStatusBadge({ status }: { status: CrawlerRunStatus }) {
   const styles: Record<CrawlerRunStatus, string> = {
     SUCCESS:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:text-emerald-300",
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/45 dark:bg-emerald-500/20 dark:text-emerald-200",
     COMPLETED:
-      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/25 dark:text-emerald-300",
+      "border-emerald-500/25 bg-emerald-500/10 text-emerald-800 dark:border-emerald-400/45 dark:bg-emerald-500/20 dark:text-emerald-200",
     RUNNING:
-      "border-primary/30 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/30 dark:text-teal-300",
+      "border-primary/30 bg-[var(--brand-primary-soft)] text-primary dark:border-teal-400/45 dark:text-teal-200",
     PENDING:
-      "border-slate-400/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+      "border-slate-400/30 bg-slate-500/10 text-slate-700 dark:border-slate-400/40 dark:bg-slate-500/20 dark:text-slate-200",
     PARTIAL:
-      "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-200",
+      "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/45 dark:bg-amber-500/20 dark:text-amber-100",
     SKIPPED:
-      "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:text-amber-200",
+      "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:border-amber-400/45 dark:bg-amber-500/20 dark:text-amber-100",
     FAILED:
-      "border-red-500/25 bg-red-500/10 text-red-700 dark:border-red-400/25 dark:text-red-300",
+      "border-red-500/25 bg-red-500/10 text-red-700 dark:border-red-400/45 dark:bg-red-500/20 dark:text-red-200",
   };
   return (
     <Badge className={styles[status]}>

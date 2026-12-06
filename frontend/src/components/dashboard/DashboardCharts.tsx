@@ -86,25 +86,25 @@ export function DashboardCharts({
     height: 250,
   };
 
-  const axisColor = isDark ? "#9BA8BD" : "#4B596D";
-  const gridColor = isDark ? "#1F2A44" : "#E4E8F0";
+  const axisColor = isDark ? "#CBD5E1" : "#4B596D";
+  const gridColor = isDark ? "#2A3B5E" : "#E4E8F0";
   const tealPrimary = isDark ? "#2DD4BF" : "#0F766E";
-  const hotStroke = isDark ? "#F87171" : "#DC2626";
+  const hotStroke = isDark ? "#FCA5A5" : "#DC2626";
   const tooltipTrigger = useTapTooltip ? "click" : "hover";
   const tooltipEscape = { x: false, y: false };
   const tooltipStyle = {
-    backgroundColor: isDark ? "#16213A" : "#FFFFFF",
-    borderColor: isDark ? "#2A395D" : "#E4E8F0",
+    backgroundColor: isDark ? "#182542" : "#FFFFFF",
+    borderColor: isDark ? "#3B4F7A" : "#E4E8F0",
     borderRadius: "0.75rem",
     fontSize: "12px",
-    boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.16)",
-    color: isDark ? "#E8ECF5" : "#0F172A",
+    boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.28)",
+    color: isDark ? "#F8FAFC" : "#0F172A",
   };
   const tooltipItemStyle = {
-    color: isDark ? "#E8ECF5" : "#0F172A",
+    color: isDark ? "#F8FAFC" : "#0F172A",
   };
   const tooltipLabelStyle = {
-    color: isDark ? "#9BA8BD" : "#4B596D",
+    color: isDark ? "#CBD5E1" : "#4B596D",
     fontWeight: 600,
   };
 

@@ -49,46 +49,46 @@
   }
 
   .dark {
-    /* Teal Ink dark design tokens */
-    --bg: #0a1020;
-    --surface: #111a2e;
-    --surface-muted: #16213a;
-    --surface-elevated: #16213a;
-    --border-token: #1f2a44;
-    --text: #e8ecf5;
-    --text-muted: #9ba8bd;
+    /* Teal Ink dark design tokens (elevated WCAG contrast) */
+    --bg: #080d1a;
+    --surface: #0f172a;
+    --surface-muted: #16223c;
+    --surface-elevated: #182542;
+    --border-token: #2d3e61;
+    --text: #f8fafc;
+    --text-muted: #c2cfe3;
     --brand-primary: #2dd4bf;
     --brand-primary-hover: #5eead4;
-    --brand-primary-soft: rgba(45, 212, 191, 0.14);
-    --ai-accent: #a78bfa;
-    --ai-soft: rgba(167, 139, 250, 0.16);
-    --hot: #f87171;
-    --warm: #fbbf24;
-    --cold: #60a5fa;
-    --success: #4ade80;
-    --error: #f87171;
-    --info: #38bdf8;
+    --brand-primary-soft: rgba(45, 212, 191, 0.18);
+    --ai-accent: #c4b5fd;
+    --ai-soft: rgba(167, 139, 250, 0.22);
+    --hot: #fca5a5;
+    --warm: #fcd34d;
+    --cold: #93c5fd;
+    --success: #86efac;
+    --error: #fca5a5;
+    --info: #7dd3fc;
 
     /* Tailwind / shadcn HSL bindings */
-    --background: 222 52% 8%;
-    --foreground: 220 38% 94%;
-    --card: 222 46% 12%;
-    --card-foreground: 220 38% 94%;
+    --background: 222 54% 7%;
+    --foreground: 210 40% 98%;
+    --card: 222 47% 11%;
+    --card-foreground: 210 40% 98%;
     --popover: 222 44% 15%;
-    --popover-foreground: 220 38% 94%;
-    --primary: 172 66% 50%;
-    --primary-foreground: 176 84% 9%;
-    --secondary: 222 45% 15%;
-    --secondary-foreground: 220 38% 94%;
-    --muted: 222 44% 15%;
-    --muted-foreground: 215 20% 68%;
-    --accent: 258 90% 76%;
-    --accent-foreground: 222 52% 8%;
-    --destructive: 0 74% 50%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 171 78% 54%;
+    --primary-foreground: 176 88% 8%;
+    --secondary: 222 44% 16%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 222 44% 16%;
+    --muted-foreground: 215 34% 78%;
+    --accent: 258 90% 78%;
+    --accent-foreground: 222 54% 7%;
+    --destructive: 0 76% 56%;
     --destructive-foreground: 0 0% 100%;
-    --border: 222 37% 19%;
-    --input: 222 37% 22%;
-    --ring: 172 66% 50%;
+    --border: 220 36% 27%;
+    --input: 220 36% 32%;
+    --ring: 171 78% 54%;
     color-scheme: dark;
   }
 

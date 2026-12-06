@@ -2,7 +2,7 @@
 
 import asyncio
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
 
@@ -137,11 +137,29 @@ class CrawlerScheduler:
         self._started = True
 
         session_factory = get_session_factory()
+        should_auto_crawl = False
+        cfg = get_settings()
         with session_factory() as db:
             settings_row = db.scalar(select(CrawlerSettings).limit(1))
             if settings_row is None:
                 settings_row = seed_default_crawler_settings(db)
             self.reschedule_from_settings(db, settings_row)
+            effective_mode, _ = resolve_fetch_mode(cfg, settings_row)
+            if cfg.APP_ENV != "test" and effective_mode == "live":
+                last_at = settings_row.last_run_at
+                if last_at is None:
+                    should_auto_crawl = True
+                else:
+                    aware_last = last_at if last_at.tzinfo is not None else last_at.replace(tzinfo=timezone.utc)
+                    should_auto_crawl = (datetime.now(timezone.utc) - aware_last) >= timedelta(minutes=15)
+
+        if should_auto_crawl:
+            try:
+                asyncio.get_running_loop()
+                self.start_background_crawl(mode="live", triggered_by="startup")
+                logger.info("Scheduled automatic startup <24h live crawl")
+            except RuntimeError:
+                pass
         logger.info("CrawlerScheduler started")
 
     def shutdown(self) -> None:
