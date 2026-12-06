@@ -15,7 +15,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, request_id_ctx
 from app.db.seed import seed_admin_user, seed_default_crawler_settings, seed_default_keywords
 from app.db.session import get_engine, get_session_factory
-from app.services.scheduler import get_crawler_scheduler
+from app.services.scheduler import get_crawler_scheduler, purge_non_live_leads
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,8 @@ async def lifespan(_: FastAPI):
                 from app.services.keyword_engine import KeywordEngine
 
                 KeywordEngine.ensure_prd_keywords(db)
+            if inspector.has_table("leads") and settings.APP_ENV != "test" and not settings.DEMO_MODE:
+                purge_non_live_leads(db, max_age_hours=24.0)
         if inspector.has_table("crawler_settings"):
             scheduler.start()
     else:

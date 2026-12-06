@@ -30,6 +30,38 @@ INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("help or troubleshooting", re.compile(r"\b(?:need\s+help|please\s+help|can'?t\s+verify|not\s+approved|wasn'?t\s+approved|appeal\s+filed|suspended|unassigned|safe\s+to\s+host|collaborate|colloborate)\b", re.IGNORECASE)),
 )
 
+_NON_POST_URL_RE = re.compile(
+    r"(?:"
+    r"linkedin\.com/(?:in|pub|company|jobs|school)/|"
+    r"quora\.com/(?:profile|topic)/|"
+    r"reddit\.com/(?:user|u)/[^/]+/?$"
+    r")",
+    re.IGNORECASE,
+)
+
+_PROFILE_BIO_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:professional\s+profile|open\s+to\s+work|ex[-\s]+intern|final\s+year.*student)\b", re.IGNORECASE),
+    re.compile(r"\b(?:analyst|engineer|developer|consultant|intern|manager|architect|specialist|student|graduate)\b[^.\n]{0,70}@\s*[A-Z]", re.IGNORECASE),
+)
+
+
+def is_profile_or_non_post(url: str | None, text: str | None) -> bool:
+    """Return True if URL or snippet represents a user/company profile rather than an actual post."""
+    raw_url = (url or "").strip()
+    if raw_url and _NON_POST_URL_RE.search(raw_url):
+        return True
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return False
+    for pat in _PROFILE_BIO_PATTERNS:
+        if pat.search(cleaned):
+            return True
+    first_line = cleaned.splitlines()[0].strip()
+    if re.match(r"^.{2,90}\s+[-–]\s+.{2,100}\s*\|\s*.+\|", first_line) and first_line.count("|") >= 2:
+        return True
+    return False
+
+
 _SPAM_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:we\s+sell|selling\s+(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?|vouchers?))\b", re.IGNORECASE),
     re.compile(r"\b(?:buy\s+(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?)|get\s+instant\s+access)\b", re.IGNORECASE),
@@ -63,6 +95,9 @@ class IntentFilter:
         """Stage 1 cheap rule-based pre-filter: keyword match + intent pattern match."""
         if not text or not text.strip():
             return Stage1FilterResult(passed=False, rejection_reason="empty_post")
+
+        if is_profile_or_non_post(None, text):
+            return Stage1FilterResult(passed=False, rejection_reason="profile_not_post")
 
         for spam_pattern in _SPAM_EXCLUSIONS:
             if spam_pattern.search(text):

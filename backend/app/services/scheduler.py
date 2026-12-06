@@ -23,11 +23,31 @@ from app.models.crawler_settings import CrawlerSettings
 from app.models.enums import CrawlerRunStatus, Platform
 from app.services.ai_extractor import AILeadExtractor
 from app.services.dedupe import normalize_source_url
+from app.services.intent_filter import is_profile_or_non_post
 from app.services.keyword_engine import KeywordEngine
 from app.services.llm_provider import MockLLMAdapter
 from app.services.pipeline import process_raw_posts
 
 logger = logging.getLogger(__name__)
+
+
+def purge_non_live_leads(db: Session, *, max_age_hours: float = 24.0) -> int:
+    """Remove profile/non-post items and leads older than `max_age_hours` in live mode."""
+    from app.models.lead import Lead
+
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(hours=max_age_hours)
+    deleted = 0
+    for lead in list(db.scalars(select(Lead)).all()):
+        dt = lead.date_posted
+        aware_dt = (dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)) if dt is not None else None
+        if is_profile_or_non_post(lead.source_url, lead.post_text) or aware_dt is None or aware_dt < cutoff:
+            db.delete(lead)
+            deleted += 1
+    if deleted:
+        db.commit()
+        logger.info("Purged stale or profile leads in live mode", extra={"deleted": deleted})
+    return deleted
 
 _PRESET_INTERVALS: dict[str, int] = {
     "1h": 1,
@@ -296,6 +316,8 @@ class CrawlerScheduler:
                     effective_mode, use_public_fallback = resolve_fetch_mode(
                         cfg, settings_row, mode
                     )
+                    if effective_mode == "live" and cfg.APP_ENV != "test":
+                        purge_non_live_leads(db, max_age_hours=24.0)
 
                     if platforms:
                         target_platforms = list(dict.fromkeys(platforms))

@@ -104,7 +104,10 @@ class LinkedInCrawler(BaseCrawler):
         posts: list[RawPost] = []
         for item in organic[:limit]:
             link = str(item.get("link") or "").strip()
-            if "linkedin.com" not in link.lower():
+            lower_link = link.lower()
+            if "linkedin.com" not in lower_link:
+                continue
+            if not any(seg in lower_link for seg in ("/posts/", "/feed/update/", "/pulse/")):
                 continue
             title = str(item.get("title") or "").strip()
             snippet = str(item.get("snippet") or "").strip()

@@ -386,3 +386,24 @@ async def test_live_linkedin_owns_client_batch_flattening(monkeypatch) -> None:
     assert len(posts) == 1
     assert posts[0].platform == Platform.LINKEDIN
 
+
+def test_profile_urls_and_bio_headlines_are_strictly_rejected() -> None:
+    from app.services.intent_filter import is_profile_or_non_post
+
+    assert is_profile_or_non_post("https://www.linkedin.com/in/jane-doe-123/", "Jane Doe seeking AWS credits") is True
+    assert is_profile_or_non_post("https://www.quora.com/profile/John-Doe", "John Doe asking about GCP") is True
+    assert (
+        is_profile_or_non_post(
+            "https://news.google.com/rss/articles/abc",
+            "T. Nishitha Reddy - Analyst II Infrastructure Services @ DXC Technology | SaaS Application Support | Cloud Monitoring |",
+        )
+        is True
+    )
+    assert (
+        is_profile_or_non_post(
+            "https://www.linkedin.com/posts/founder_aws-credits-activity-999",
+            "Looking for AWS Activate startup credits for our seed AI app.",
+        )
+        is False
+    )
+

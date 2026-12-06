@@ -14,7 +14,7 @@ from app.models.keyword import Keyword
 from app.models.lead import Lead
 from app.services.ai_extractor import AIExtractionError, AILeadExtractor
 from app.services.dedupe import LeadDeduplicator
-from app.services.intent_filter import IntentFilter
+from app.services.intent_filter import IntentFilter, is_profile_or_non_post
 from app.services.keyword_engine import KeywordEngine
 
 logger = logging.getLogger(__name__)
@@ -81,6 +81,10 @@ async def process_raw_posts(
 
         for post in raw_posts:
             post_platform = post.platform or target_platform
+
+            if is_profile_or_non_post(post.url, post.text):
+                filtered_out += 1
+                continue
 
             if max_post_age_hours is not None:
                 if post.posted_at is None:

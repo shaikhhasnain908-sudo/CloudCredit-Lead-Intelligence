@@ -22,6 +22,7 @@ import httpx
 
 from app.crawlers.base import RawPost
 from app.models.enums import Platform
+from app.services.intent_filter import is_profile_or_non_post
 
 logger = logging.getLogger(__name__)
 
@@ -387,8 +388,12 @@ async def fetch_reddit_public_posts(
                 if not link or link in seen_urls:
                     continue
                 clean_title = re.sub(r"\s*[-–|]\s*Reddit\s*$", "", title, flags=re.IGNORECASE).strip()
-                text = f"{clean_title}\n{desc}".strip() if desc and desc.lower() not in clean_title.lower() else (clean_title or desc)
-                if not text or not _matches_live_keyword(text, keyword):
+                clean_desc = re.sub(r"\s*Reddit\s*$", "", desc, flags=re.IGNORECASE).strip()
+                if clean_desc and clean_desc.lower() not in clean_title.lower() and clean_title.lower() not in clean_desc.lower():
+                    text = f"{clean_title}\n{clean_desc}".strip()
+                else:
+                    text = clean_title or clean_desc
+                if not text or not _matches_live_keyword(text, keyword) or is_profile_or_non_post(link, text):
                     continue
                 seen_urls.add(link)
                 collected.append(
@@ -547,7 +552,7 @@ async def fetch_quora_public_posts(
             text = f"{clean_title}\n{clean_desc}".strip()
         else:
             text = clean_title or clean_desc
-        if not text or link in seen_urls:
+        if not text or link in seen_urls or is_profile_or_non_post(link, text):
             continue
 
         seen_urls.add(link)
@@ -595,25 +600,19 @@ async def fetch_linkedin_public_posts(
     if owns:
         li_batches = await asyncio.gather(
             _fetch_google_news_rss(
-                '(site:linkedin.com/posts OR site:linkedin.com/pulse) ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits") when:1d',
+                '(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits") when:1d',
                 limit=max(limit, 60),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:linkedin.com ("AWS" OR "Azure" OR "Google Cloud" OR "cloud") ("startup" OR "credits" OR "Activate" OR "Founders" OR "GPU" OR "SaaS") when:1d',
+                '(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) ("AWS" OR "Azure" OR "Google Cloud" OR "cloud") ("startup" OR "credits" OR "Activate" OR "Founders" OR "GPU" OR "SaaS") when:1d',
                 limit=max(limit, 80),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:linkedin.com/posts ("credits" OR "Activate" OR "Founders Hub" OR "startup credits") when:1d',
-                limit=max(limit, 80),
-                user_agent=user_agent,
-                allow_cache=True,
-            ),
-            _fetch_google_news_rss(
-                'site:linkedin.com "credits" startup when:1d',
+                '(site:linkedin.com/posts OR site:linkedin.com/feed/update) ("credits" OR "Activate" OR "Founders Hub" OR "startup credits") when:1d',
                 limit=max(limit, 80),
                 user_agent=user_agent,
                 allow_cache=True,
@@ -621,13 +620,13 @@ async def fetch_linkedin_public_posts(
         )
         rss_items = [item for batch in li_batches for item in batch]
     else:
-        query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
+        query = f'(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
         rss_items = await _fetch_google_news_rss(
             query, limit=limit, user_agent=user_agent, http_client=http_client, allow_cache=False
         )
         if not rss_items:
             rss_items = await _fetch_google_news_rss(
-                f"site:linkedin.com {keyword.strip()} when:1d",
+                f"(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) {keyword.strip()} when:1d",
                 limit=limit,
                 user_agent=user_agent,
                 http_client=http_client,
@@ -657,7 +656,7 @@ async def fetch_linkedin_public_posts(
             text = f"{clean_title}\n{clean_desc}".strip()
         else:
             text = clean_title or clean_desc
-        if not text or link in seen_urls:
+        if not text or link in seen_urls or is_profile_or_non_post(link, text):
             continue
         if owns and not _matches_live_keyword(text, keyword):
             continue
