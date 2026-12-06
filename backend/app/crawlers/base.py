@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 import logging
+import re
 from typing import Any, TypeVar
 
 import httpx
@@ -38,6 +39,37 @@ class RawPost(BaseModel):
 
 
 RawSocialPost = RawPost
+
+_NON_POST_URL_RE = re.compile(
+    r"(?:"
+    r"linkedin\.com/(?:in|pub|company|jobs|school)/|"
+    r"quora\.com/(?:profile|topic)/|"
+    r"reddit\.com/(?:user|u)/[^/]+/?$"
+    r")",
+    re.IGNORECASE,
+)
+
+_PROFILE_BIO_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\b(?:professional\s+profile|open\s+to\s+work|ex[-\s]+intern|final\s+year.*student)\b", re.IGNORECASE),
+    re.compile(r"\b(?:analyst|engineer|developer|consultant|intern|manager|architect|specialist|student|graduate)\b[^.\n]{0,70}@\s*[A-Z]", re.IGNORECASE),
+)
+
+
+def is_profile_or_non_post(url: str | None, text: str | None) -> bool:
+    """Return True if URL or snippet represents a user/company profile rather than an actual post."""
+    raw_url = (url or "").strip()
+    if raw_url and _NON_POST_URL_RE.search(raw_url):
+        return True
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return False
+    for pat in _PROFILE_BIO_PATTERNS:
+        if pat.search(cleaned):
+            return True
+    first_line = cleaned.splitlines()[0].strip()
+    if re.match(r"^.{2,90}\s+[-–]\s+.{2,100}\s*\|\s*.+\|", first_line) and first_line.count("|") >= 2:
+        return True
+    return False
 
 
 def _is_retryable_exception(exc: Exception) -> bool:

@@ -20,9 +20,8 @@ import xml.etree.ElementTree as ET
 
 import httpx
 
-from app.crawlers.base import RawPost
+from app.crawlers.base import RawPost, is_profile_or_non_post
 from app.models.enums import Platform
-from app.services.intent_filter import is_profile_or_non_post
 
 logger = logging.getLogger(__name__)
 
