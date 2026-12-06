@@ -89,7 +89,7 @@ export function KpiCard({
       transition={MOTION_TRANSITION_FAST}
       className="min-w-0"
     >
-      <Card className="group relative min-w-0 overflow-hidden p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-card-hover sm:p-5">
+      <Card className="group relative min-w-0 overflow-hidden p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-card-hover dark:hover:border-teal-400/50 sm:p-5">
         <span
           aria-hidden="true"
           className={cn(

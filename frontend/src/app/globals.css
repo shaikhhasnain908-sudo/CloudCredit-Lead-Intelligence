@@ -49,14 +49,14 @@
   }
 
   .dark {
-    /* Teal Ink dark design tokens (elevated WCAG contrast) */
-    --bg: #080d1a;
-    --surface: #0f172a;
-    --surface-muted: #16223c;
-    --surface-elevated: #182542;
-    --border-token: #2d3e61;
+    /* Teal Ink dark design tokens (MNC executive obsidian night theme) */
+    --bg: #050914;
+    --surface: #0d1526;
+    --surface-muted: #13203a;
+    --surface-elevated: #172746;
+    --border-token: #27395c;
     --text: #f8fafc;
-    --text-muted: #c2cfe3;
+    --text-muted: #cbd6e6;
     --brand-primary: #2dd4bf;
     --brand-primary-hover: #5eead4;
     --brand-primary-soft: rgba(45, 212, 191, 0.18);
@@ -70,24 +70,24 @@
     --info: #7dd3fc;
 
     /* Tailwind / shadcn HSL bindings */
-    --background: 222 54% 7%;
+    --background: 223 58% 5%;
     --foreground: 210 40% 98%;
-    --card: 222 47% 11%;
+    --card: 221 49% 10%;
     --card-foreground: 210 40% 98%;
-    --popover: 222 44% 15%;
+    --popover: 221 45% 14%;
     --popover-foreground: 210 40% 98%;
     --primary: 171 78% 54%;
     --primary-foreground: 176 88% 8%;
-    --secondary: 222 44% 16%;
+    --secondary: 221 46% 15%;
     --secondary-foreground: 210 40% 98%;
-    --muted: 222 44% 16%;
-    --muted-foreground: 215 34% 78%;
+    --muted: 221 46% 15%;
+    --muted-foreground: 215 36% 82%;
     --accent: 258 90% 78%;
-    --accent-foreground: 222 54% 7%;
+    --accent-foreground: 223 58% 5%;
     --destructive: 0 76% 56%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 36% 27%;
-    --input: 220 36% 32%;
+    --border: 220 40% 26%;
+    --input: 220 40% 31%;
     --ring: 171 78% 54%;
     color-scheme: dark;
   }
@@ -117,6 +117,13 @@
     overflow-x: hidden;
     overflow-x: clip;
     @apply bg-background text-foreground antialiased selection:bg-primary/20 selection:text-foreground;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(ellipse 85% 42% at 50% -12%, rgba(45, 212, 191, 0.1), transparent 70%),
+      radial-gradient(ellipse 60% 35% at 90% 5%, rgba(99, 102, 241, 0.08), transparent 65%);
+    background-attachment: fixed;
   }
 }
 
@@ -257,14 +264,16 @@ html.touch-device a[href]:active {
 
   .dark .shadow-card {
     box-shadow:
-      0 1px 2px 0 rgb(2 6 23 / 0.45),
-      inset 0 1px 0 0 rgb(255 255 255 / 0.03);
+      0 2px 10px -2px rgb(2 6 23 / 0.65),
+      0 0 0 1px rgb(39 57 92 / 0.45),
+      inset 0 1px 0 0 rgb(255 255 255 / 0.07);
   }
 
   .dark .shadow-card-hover {
     box-shadow:
-      0 10px 26px -8px rgb(2 6 23 / 0.65),
-      0 0 0 1px rgb(45 212 191 / 0.14);
+      0 14px 32px -10px rgb(2 6 23 / 0.85),
+      0 0 0 1px rgb(45 212 191 / 0.28),
+      inset 0 1px 0 0 rgb(45 212 191 / 0.14);
   }
 
   .glow-teal-subtle {

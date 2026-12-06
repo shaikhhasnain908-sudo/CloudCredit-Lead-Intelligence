@@ -210,7 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside
         aria-label="Sidebar navigation"
         className={cn(
-          "hidden shrink-0 border-r border-border bg-card/80 backdrop-blur-sm transition-[width] duration-200 md:flex md:flex-col",
+          "hidden shrink-0 border-r border-border bg-card/85 backdrop-blur-md transition-[width] duration-200 dark:bg-[#091020]/95 md:flex md:flex-col",
           tabletExpanded ? "md:w-60" : "md:w-[68px]",
           desktopCollapsed ? "lg:w-[68px]" : "lg:w-60"
         )}

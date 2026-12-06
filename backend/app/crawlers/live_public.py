@@ -57,11 +57,13 @@ def use_proxy_env() -> bool:
     )
 
 _TAG_RE = re.compile(r"<[^>]+>")
+_MD_IMG_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
 def _strip_html(raw: str) -> str:
     text = html.unescape(raw or "")
+    text = _MD_IMG_RE.sub(" ", text)
     text = _TAG_RE.sub(" ", text)
     return _WHITESPACE_RE.sub(" ", text).strip()
 
@@ -124,6 +126,7 @@ def _extract_reddit_item(item: dict, *, source_name: str, kind: str = "submissio
         if selftext in {"[deleted]", "[removed]"}:
             selftext = ""
         text = f"{title}\n\n{selftext}".strip() if title and selftext else (title or selftext)
+    text = _WHITESPACE_RE.sub(" ", _MD_IMG_RE.sub(" ", text)).strip()
     if not text:
         return None
 
@@ -347,15 +350,15 @@ async def fetch_reddit_public_posts(
             if owns_client:
                 rd_batches = await asyncio.gather(
                     _fetch_google_news_rss(
-                        "site:reddit.com (AWS OR Azure OR GCP OR Google Cloud OR startup) credits when:1d",
-                        limit=max(limit, 50),
+                        "site:reddit.com AWS credits OR startup OR free OR account OR billing when:1d",
+                        limit=max(limit, 60),
                         user_agent=user_agent,
                         http_client=client,
                         allow_cache=True,
                     ),
                     _fetch_google_news_rss(
-                        'site:reddit.com ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits") when:1d',
-                        limit=max(limit, 50),
+                        'site:reddit.com ("Google Cloud" OR GCP OR Azure) credits OR startup OR free OR quota when:1d',
+                        limit=max(limit, 60),
                         user_agent=user_agent,
                         http_client=client,
                         allow_cache=True,
@@ -501,7 +504,7 @@ async def fetch_quora_public_posts(
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:quora.com (AWS OR Azure OR "Google Cloud" OR cloud) (credits OR startup OR Activate) when:1d',
+                'site:quora.com (AWS OR Azure OR "Google Cloud" OR GCP OR cloud) when:1d',
                 limit=max(limit, 40),
                 user_agent=user_agent,
                 allow_cache=True,
@@ -593,18 +596,24 @@ async def fetch_linkedin_public_posts(
         li_batches = await asyncio.gather(
             _fetch_google_news_rss(
                 '(site:linkedin.com/posts OR site:linkedin.com/pulse) ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits") when:1d',
-                limit=max(limit, 50),
+                limit=max(limit, 60),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:linkedin.com (AWS OR Azure OR "Google Cloud" OR GCP) (credits OR Activate OR startup OR Founders OR accelerator OR funding) when:1d',
+                'site:linkedin.com ("AWS" OR "Azure" OR "Google Cloud" OR "cloud") ("startup" OR "credits" OR "Activate" OR "Founders" OR "GPU" OR "SaaS") when:1d',
+                limit=max(limit, 80),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
+            _fetch_google_news_rss(
+                'site:linkedin.com AWS startup OR credits OR Activate OR cloud when:1d',
                 limit=max(limit, 60),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
         )
-        rss_items = [*li_batches[0], *li_batches[1]]
+        rss_items = [*li_batches[0], *li_batches[1], *li_batches[2]]
     else:
         query = f'(site:linkedin.com/posts OR site:linkedin.com/pulse) "{keyword.strip()}" when:1d'
         rss_items = await _fetch_google_news_rss(
