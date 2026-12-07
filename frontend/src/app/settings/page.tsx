@@ -1424,21 +1424,33 @@ export default function CrawlerSettingsPage() {
                           {formatDuration(run.started_at, run.finished_at)}
                         </span>
                       </div>
-                      <div className="mt-2.5 grid grid-cols-3 gap-2 rounded-lg border border-border/70 bg-background/60 p-2 text-center">
+                      <div className="mt-2.5 grid grid-cols-5 gap-1.5 rounded-lg border border-border/70 bg-background/60 p-2 text-center">
                         <div>
-                          <div className="text-[11px] text-muted-foreground">Fetched</div>
+                          <div className="text-[10px] text-muted-foreground">Fetched</div>
                           <div className="font-semibold tabular-nums text-foreground">
                             {run.posts_fetched}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[11px] text-muted-foreground">Created</div>
+                          <div className="text-[10px] text-muted-foreground">Filtered</div>
+                          <div className="font-semibold tabular-nums text-foreground">
+                            {run.filtered_out ?? 0}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-muted-foreground">Old</div>
+                          <div className="font-semibold tabular-nums text-foreground">
+                            {run.dropped_old ?? 0}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-muted-foreground">New</div>
                           <div className="font-semibold tabular-nums text-foreground">
                             {run.leads_created}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[11px] text-muted-foreground">Dupes</div>
+                          <div className="text-[10px] text-muted-foreground">Dupes</div>
                           <div className="font-semibold tabular-nums text-foreground">
                             {run.duplicates_skipped}
                           </div>
@@ -1492,6 +1504,8 @@ export default function CrawlerSettingsPage() {
                       <th className="px-3.5 py-3 font-semibold">Duration</th>
                       <th className="px-3.5 py-3 font-semibold">Status</th>
                       <th className="px-3.5 py-3 text-right font-semibold">Fetched</th>
+                      <th className="px-3.5 py-3 text-right font-semibold">Filtered</th>
+                      <th className="px-3.5 py-3 text-right font-semibold">Dropped (Old)</th>
                       <th className="px-3.5 py-3 text-right font-semibold">Created</th>
                       <th className="px-3.5 py-3 text-right font-semibold">Duplicates</th>
                       <th className="px-3.5 py-3 text-right font-semibold">Details</th>
@@ -1521,6 +1535,12 @@ export default function CrawlerSettingsPage() {
                             </td>
                             <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
                               {run.posts_fetched}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
+                              {run.filtered_out ?? 0}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">
+                              {run.dropped_old ?? 0}
                             </td>
                             <td className="px-3.5 py-2.5 text-right tabular-nums font-medium text-foreground">
                               {run.leads_created}
@@ -1556,7 +1576,7 @@ export default function CrawlerSettingsPage() {
                           {hasError && isExpanded && (
                             <tr className="bg-amber-500/5">
                               <td
-                                colSpan={9}
+                                colSpan={11}
                                 className="px-4 py-2.5 font-mono text-[11px] text-amber-800 dark:text-amber-300"
                               >
                                 {run.error_message}

@@ -24,6 +24,8 @@ class CrawlerRunRead(BaseModel):
     posts_fetched: int
     leads_created: int
     duplicates_skipped: int
+    filtered_out: int = 0
+    dropped_old: int = 0
     error_message: str | None
 
 

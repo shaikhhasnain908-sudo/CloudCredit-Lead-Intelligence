@@ -241,10 +241,7 @@ async def fetch_reddit_public_posts(
                     return cached[1]
                 rows_collected: list[RawPost] = []
                 async with sem:
-                    for api_url, kind in (
-                        (ARCTIC_SHIFT_URL, "submission"),
-                        ("https://arctic-shift.photon-reddit.com/api/comments/search", "comment"),
-                    ):
+                    for api_url, kind in ((ARCTIC_SHIFT_URL, "submission"),):
                         if time.monotonic() < _ARCTIC_COOLDOWN_UNTIL:
                             break
                         try:
@@ -297,16 +294,12 @@ async def fetch_reddit_public_posts(
                 if len(collected) >= limit:
                     break
 
-        # Secondary PullPush lookup restricted strictly to `after=cutoff_epoch` (last 24h)
+        # Secondary PullPush lookup restricted strictly to `after=cutoff_epoch` (last 24h), submissions only
         if len(collected) < limit and time.monotonic() >= _PULLPUSH_COOLDOWN_UNTIL:
             remaining = limit - len(collected)
             endpoints = [(PULLPUSH_SUBMISSIONS_URL, "submission")]
-            if not owns_client and not collected:
-                endpoints.append((PULLPUSH_COMMENTS_URL, "comment"))
             for endpoint, kind in endpoints:
                 if len(collected) >= limit:
-                    break
-                if kind == "comment" and collected:
                     break
                 try:
                     resp = await client.get(

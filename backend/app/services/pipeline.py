@@ -7,14 +7,15 @@ import logging
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.crawlers.base import RawPost
+from app.core.config import get_settings
+from app.crawlers.base import RawPost, is_profile_or_non_post, is_valid_post_url_for_platform
 from app.db.session import get_session_factory
 from app.models.enums import LeadStatus, Platform
 from app.models.keyword import Keyword
 from app.models.lead import Lead
 from app.services.ai_extractor import AIExtractionError, AILeadExtractor
 from app.services.dedupe import LeadDeduplicator
-from app.services.intent_filter import IntentFilter, is_profile_or_non_post
+from app.services.intent_filter import IntentFilter
 from app.services.keyword_engine import KeywordEngine
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,9 @@ class PipelineResult(BaseModel):
     filtered_out: int
     duplicates: int
     created: int
+    dropped_old: int = 0
     errors: int = 0
+    last_error: str | None = None
 
     @property
     def duplicates_skipped(self) -> int:
@@ -45,15 +48,17 @@ async def process_raw_posts(
     deduplicator: LeadDeduplicator | None = None,
     extractor: AILeadExtractor | None = None,
     max_post_age_hours: float | None = None,
+    enforce_window: bool = True,
 ) -> PipelineResult:
     """Process raw social posts end-to-end and persist qualifying unique leads.
 
     Pipeline stages:
     1. Load active keywords for the target platform from DB.
-    2. Stage 1 rule-based intent pre-filter (discards noise before LLM).
-    3. Deduplication by normalized source_url and SHA-256 content_hash.
-    4. Stage 2 AI extraction, scoring, and multi-cloud classification.
-    5. Persist unique leads to the leads table.
+    2. Posts-only & rolling 24h window guard (discards missing/old dates, comments, profiles).
+    3. Stage 1 rule-based intent pre-filter (discards noise before LLM).
+    4. Deduplication by normalized source_url and SHA-256 content_hash.
+    5. Stage 2 AI extraction, scoring, and multi-cloud classification.
+    6. Persist unique leads to the leads table.
     """
     target_platform = platform if isinstance(platform, Platform) else Platform(platform.upper())
     owns_session = db is None
@@ -62,12 +67,22 @@ async def process_raw_posts(
     filter_svc = intent_filter or IntentFilter()
     dedupe_svc = deduplicator or LeadDeduplicator()
     extractor_svc = extractor or AILeadExtractor()
+    effective_window_hours = (
+        max_post_age_hours
+        if max_post_age_hours is not None
+        else (float(get_settings().LEAD_WINDOW_HOURS) if enforce_window else None)
+    )
 
     fetched = len(raw_posts)
     filtered_out = 0
+    dropped_old = 0
+    dropped_missing_date = 0
+    dropped_expired = 0
+    dropped_non_post = 0
     duplicates = 0
     created = 0
     errors = 0
+    last_error: str | None = None
 
     seen_urls: set[str] = set()
     seen_hashes: set[str] = set()
@@ -82,21 +97,34 @@ async def process_raw_posts(
         for post in raw_posts:
             post_platform = post.platform or target_platform
 
-            if is_profile_or_non_post(post.url, post.text):
+            if (
+                post.metadata.get("kind") == "comment"
+                or is_profile_or_non_post(post.url, post.text)
+                or (
+                    enforce_window
+                    and not post.url.startswith("https://news.google.com/")
+                    and not is_valid_post_url_for_platform(post_platform, post.url)
+                )
+            ):
                 filtered_out += 1
+                dropped_non_post += 1
                 continue
 
-            if max_post_age_hours is not None:
+            if effective_window_hours is not None:
                 if post.posted_at is None:
                     filtered_out += 1
+                    dropped_old += 1
+                    dropped_missing_date += 1
                     continue
                 aware_dt = (
                     post.posted_at
                     if post.posted_at.tzinfo is not None
                     else post.posted_at.replace(tzinfo=timezone.utc)
                 )
-                if (datetime.now(timezone.utc) - aware_dt) > timedelta(hours=max_post_age_hours):
+                if (datetime.now(timezone.utc) - aware_dt) > timedelta(hours=effective_window_hours):
                     filtered_out += 1
+                    dropped_old += 1
+                    dropped_expired += 1
                     continue
 
             # Stage 1: rule-based keyword + buyer intent pre-filter
@@ -126,9 +154,10 @@ async def process_raw_posts(
                 )
             except AIExtractionError as exc:
                 errors += 1
+                last_error = str(exc)
                 logger.error(
                     "AI extraction failed for post",
-                    extra={"url": norm_url, "error": str(exc)},
+                    extra={"url": norm_url, "error": last_error},
                 )
                 continue
 
@@ -187,10 +216,17 @@ async def process_raw_posts(
         filtered_out=filtered_out,
         duplicates=duplicates,
         created=created,
+        dropped_old=dropped_old,
         errors=errors,
+        last_error=last_error,
     )
     logger.info(
         "Processed raw posts batch",
-        extra={"pipeline_result": result.model_dump(mode="json")},
+        extra={
+            "pipeline_result": result.model_dump(mode="json"),
+            "dropped_missing_date": dropped_missing_date,
+            "dropped_expired_window": dropped_expired,
+            "dropped_non_post": dropped_non_post,
+        },
     )
     return result

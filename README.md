@@ -130,7 +130,13 @@ npm run dev
 | Variable | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `APP_ENV` | No | `development` | Runtime environment (`development`, `staging`, `production`, `test`) |
-| `DEMO_MODE` | No | `true` | Uses `MockCrawler` + `MockLLMAdapter` so the platform runs end-to-end without external keys |
+| `DEMO_MODE` | No | `false` | Set `false` for real-only live mode (never uses `MockCrawler` or `MockLLMAdapter`); set `true` only for local offline demos |
+| `PUBLIC_LIVE_FALLBACK` | No | `false` | Keep `false` to require official PRAW / SerpAPI credentials |
+| `LEAD_WINDOW_HOURS` | No | `24` | Rolling window in hours (strictly drops posts without dates or older than `now - LEAD_WINDOW_HOURS`) |
+| `REDDIT_MAX_POSTS_PER_KEYWORD` | No | `200` | Max Reddit submissions fetched per keyword across `r/all` + target subreddits |
+| `SERP_MAX_PAGES` | No | `5` | Max SerpAPI search pages per keyword (`tbs=qdr:d`) |
+| `MAX_POSTS_PER_RUN_DEFAULT` | No | `200` | Default max candidate posts processed per platform run |
+| `CRAWLER_DEFAULT_FREQUENCY` | No | `1h` | Default scheduler interval (`1h` = hourly) |
 | `USE_SQLITE` | No | `true` | Enables SQLite (`SQLITE_URL`) for local development; `false` in Docker Compose |
 | `SQLITE_URL` | Conditional | `sqlite:///./cloudcredit_dev.db` | SQLite connection URI when `USE_SQLITE=true` |
 | `DATABASE_URL` | Conditional | — | PostgreSQL URI (`postgresql+psycopg://...`) when `USE_SQLITE=false` |
@@ -196,7 +202,7 @@ Interactive Swagger OpenAPI documentation is available at **`/docs`** (`http://l
 - `GET /stats` — Filtered lead statistics, daily trends, and top keywords
 - `GET/POST/PATCH/DELETE /keywords` — Tracked keyword management
 - `GET/PUT /settings/crawler` — Schedule, platform toggles, limits, and keyword state
-- `POST /crawler/run`, `GET /crawler/runs`, `GET /crawler/status` — Manual crawl execution, paginated history, and live lock status
+- `POST /crawler/run`, `GET /crawler/runs`, `GET /crawler/status`, `GET /api/crawler/check-keys` — Manual crawl execution, paginated history (`fetched`, `filtered_out`, `dropped_old`, `leads_created`, `duplicates_skipped`), live lock status, and API key verification (`python -m scripts.check_keys`)
 - `GET /export?format=csv|xlsx` — Filtered CSV and formatted `.xlsx` workbook downloads
 
 ---

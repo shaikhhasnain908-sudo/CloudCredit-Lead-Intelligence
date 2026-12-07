@@ -1,6 +1,7 @@
 """Quora crawler using SerpAPI (`site:quora.com`) + optional robots.txt-compliant Playwright fetch."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 import importlib.util
 import logging
 from urllib.parse import urlparse
@@ -9,12 +10,18 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from app.core.config import Settings
-from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
+from app.crawlers.base import (
+    BaseCrawler,
+    CrawlerCredentialsMissingError,
+    RawPost,
+    is_profile_or_non_post,
+    is_valid_post_url_for_platform,
+)
 from app.crawlers.live_public import fetch_quora_public_posts
 from app.crawlers.serp_client import (
     extract_serp_item_date,
+    fetch_page_published_at,
     fetch_serpapi_results,
-    parse_relative_or_iso_date,
 )
 from app.models.enums import Platform
 
@@ -88,12 +95,16 @@ class QuoraCrawler(BaseCrawler):
                 await browser.close()
 
     async def search(self, keyword: str, limit: int = 50) -> list[RawPost]:
+        window_hours = float(getattr(self.settings, "LEAD_WINDOW_HOURS", 24))
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=window_hours)
+
         if not self.is_configured():
             if self.public_fallback:
                 await asyncio.sleep(0.15)
                 return await fetch_quora_public_posts(
                     keyword,
                     limit=limit,
+                    max_age_hours=window_hours,
                     user_agent=self.user_agent,
                     http_client=self._http_client,
                 )
@@ -103,53 +114,82 @@ class QuoraCrawler(BaseCrawler):
             )
 
         query = f'site:quora.com "{keyword}"'
-        try:
-            organic = await fetch_serpapi_results(
-                self,
-                api_key=self.settings.SERP_API_KEY,
-                query=query,
-                num_results=min(limit, 20),
-                tbs="qdr:d",
-                http_client=self._http_client,
-            )
-        except Exception as exc:
-            if self.public_fallback:
-                logger.warning("SerpAPI Quora search failed; falling back to Google News RSS", extra={"error": str(exc)})
-                return await fetch_quora_public_posts(
-                    keyword,
-                    limit=limit,
-                    user_agent=self.user_agent,
+        max_pages = max(1, int(getattr(self.settings, "SERP_MAX_PAGES", 5)))
+        page_size = min(20, max(10, limit))
+        posts: list[RawPost] = []
+        seen_urls: set[str] = set()
+
+        for page_idx in range(max_pages):
+            if len(posts) >= limit:
+                break
+            start_offset = page_idx * page_size
+            try:
+                organic = await fetch_serpapi_results(
+                    self,
+                    api_key=self.settings.SERP_API_KEY,
+                    query=query,
+                    num_results=page_size,
+                    start=start_offset,
+                    tbs="qdr:d",
                     http_client=self._http_client,
                 )
-            raise
+            except Exception as exc:
+                if self.public_fallback and page_idx == 0:
+                    logger.warning("SerpAPI Quora search failed; falling back to Google News RSS", extra={"error": str(exc)})
+                    return await fetch_quora_public_posts(
+                        keyword,
+                        limit=limit,
+                        max_age_hours=window_hours,
+                        user_agent=self.user_agent,
+                        http_client=self._http_client,
+                    )
+                raise
 
-        posts: list[RawPost] = []
-        for item in organic[:limit]:
-            link = str(item.get("link") or "").strip()
-            lower_link = link.lower()
-            if "quora.com" not in lower_link:
-                continue
-            if any(seg in lower_link for seg in ("/profile/", "/topic/")):
-                continue
-            title = str(item.get("title") or "").strip()
-            snippet = str(item.get("snippet") or "").strip()
-            text = f"{title}\n{snippet}".strip() if title and snippet else (snippet or title)
+            if not organic:
+                break
 
-            enriched = await self._optional_playwright_enrich(link)
-            if enriched:
-                text = f"{title}\n{enriched}".strip()
-            if not text:
-                continue
+            page_had_recent = False
+            for item in organic:
+                link = str(item.get("link") or "").strip()
+                if not link or link in seen_urls:
+                    continue
+                if not is_valid_post_url_for_platform(Platform.QUORA, link):
+                    continue
+                title = str(item.get("title") or "").strip()
+                snippet = str(item.get("snippet") or "").strip()
+                text = f"{title}\n{snippet}".strip() if title and snippet else (snippet or title)
+                if not text or is_profile_or_non_post(link, text):
+                    continue
 
-            posts.append(
-                RawPost(
-                    platform=Platform.QUORA,
-                    url=link,
-                    author_name=None,
-                    author_handle=None,
-                    text=text,
-                    posted_at=extract_serp_item_date(item) or parse_relative_or_iso_date(item.get("date")),
-                    metadata={"source": "playwright" if enriched else "serpapi"},
+                posted_at = extract_serp_item_date(item)
+                if posted_at is None:
+                    posted_at = await fetch_page_published_at(
+                        link, user_agent=self.user_agent, http_client=self._http_client
+                    )
+                if posted_at is None or posted_at < cutoff:
+                    continue
+
+                enriched = await self._optional_playwright_enrich(link)
+                if enriched:
+                    text = f"{title}\n{enriched}".strip()
+
+                page_had_recent = True
+                seen_urls.add(link)
+                posts.append(
+                    RawPost(
+                        platform=Platform.QUORA,
+                        url=link,
+                        author_name=None,
+                        author_handle=None,
+                        text=text,
+                        posted_at=posted_at,
+                        metadata={"source": "playwright" if enriched else "serpapi", "kind": "post"},
+                    )
                 )
-            )
+                if len(posts) >= limit:
+                    break
+
+            if len(organic) < page_size or not page_had_recent:
+                break
+
         return posts

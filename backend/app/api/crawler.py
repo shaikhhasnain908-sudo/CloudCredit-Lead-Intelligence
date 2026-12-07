@@ -19,6 +19,7 @@ from app.schemas.crawler import (
     CrawlerStatusResponse,
     CrawlerTriggerRequest,
 )
+from app.services.key_checker import run_all_key_checks
 from app.services.scheduler import get_crawler_scheduler
 
 router = APIRouter(
@@ -143,3 +144,9 @@ def get_crawler_status(db: Session = Depends(get_db)) -> CrawlerStatusResponse:
         next_run_at=settings_row.next_run_at,
         last_run=CrawlerRunRead.model_validate(last_run) if last_run is not None else None,
     )
+
+
+@router.get("/check-keys", summary="Verify Reddit, SerpAPI, and configured LLM API keys via tiny live probes")
+async def check_configured_api_keys() -> dict[str, object]:
+    """Run one tiny real call against each configured provider and return PASS/FAIL diagnostics."""
+    return await run_all_key_checks()

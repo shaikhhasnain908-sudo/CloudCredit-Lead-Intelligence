@@ -53,10 +53,11 @@ def seed_default_crawler_settings(db: Session) -> CrawlerSettings:
     if existing is not None:
         return existing
 
+    cfg = get_settings()
     settings_row = CrawlerSettings(
-        frequency="6h",
+        frequency=cfg.CRAWLER_DEFAULT_FREQUENCY,
         enabled_platforms=default_enabled_platforms(),
-        max_posts_per_run=50,
+        max_posts_per_run=cfg.MAX_POSTS_PER_RUN_DEFAULT,
     )
     db.add(settings_row)
     db.commit()

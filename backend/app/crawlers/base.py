@@ -42,9 +42,12 @@ RawSocialPost = RawPost
 
 _NON_POST_URL_RE = re.compile(
     r"(?:"
-    r"linkedin\.com/(?:in|pub|company|jobs|school)/|"
-    r"quora\.com/(?:profile|topic)/|"
-    r"reddit\.com/(?:user|u)/[^/]+/?$"
+    r"linkedin\.com/(?:in|pub|company|jobs|school|learning|showcase|events)/|"
+    r"linkedin\.com/(?:posts|feed)/?$|"
+    r"quora\.com/(?:profile|topic|space|spaces|about|search|directory)/|"
+    r"quora\.com/q/|"
+    r"reddit\.com/(?:user|u)/[^/]+/?$|"
+    r"reddit\.com/r/[^/]+/comments/[^/]+/[^/]+/[a-z0-9]{5,10}/?(?:[?#].*)?$"
     r")",
     re.IGNORECASE,
 )
@@ -53,6 +56,31 @@ _PROFILE_BIO_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:professional\s+profile|open\s+to\s+work|ex[-\s]+intern|final\s+year.*student)\b", re.IGNORECASE),
     re.compile(r"\b(?:analyst|engineer|developer|consultant|intern|manager|architect|specialist|student|graduate)\b[^.\n]{0,70}@\s*[A-Z]", re.IGNORECASE),
 )
+
+
+def is_valid_post_url_for_platform(platform: Platform, url: str | None) -> bool:
+    """Ensure URL belongs to an actual post/submission rather than profiles, company pages, or comments."""
+    raw = (url or "").strip()
+    if not raw or _NON_POST_URL_RE.search(raw):
+        return False
+    lower = raw.lower()
+    if platform == Platform.LINKEDIN:
+        if "linkedin.com" not in lower:
+            return False
+        return "/posts/" in lower or "/feed/update/" in lower
+    if platform == Platform.QUORA:
+        if "quora.com" not in lower:
+            return False
+        # Exclude root quora.com or listing pages with no question/answer slug
+        path = re.sub(r"^https?://[^/]+", "", lower).split("?")[0].split("#")[0].strip("/")
+        if not path or "/" not in path and "-" not in path:
+            return False
+        return True
+    if platform == Platform.REDDIT:
+        if "reddit.com" not in lower:
+            return False
+        return "/comments/" in lower or "/r/" in lower
+    return True
 
 
 def is_profile_or_non_post(url: str | None, text: str | None) -> bool:

@@ -73,12 +73,52 @@ def extract_serp_item_date(item: dict[str, Any]) -> datetime | None:
     return None
 
 
+_PUBLISHED_META_RE = re.compile(
+    r'<meta[^>]+(?:property|name|itemprop)=["\'](?:article:published_time|og:updated_time|pubdate|publish-date|date|datePublished)["\'][^>]+content=["\']([^"\']+)["\']',
+    re.IGNORECASE,
+)
+_TIME_TAG_RE = re.compile(r'<time[^>]+datetime=["\']([^"\']+)["\']', re.IGNORECASE)
+_JSONLD_DATE_RE = re.compile(r'"datePublished"\s*:\s*"([^"]+)"', re.IGNORECASE)
+
+
+async def fetch_page_published_at(
+    url: str,
+    *,
+    user_agent: str = "CloudCreditLeadIntelligence/0.1",
+    http_client: httpx.AsyncClient | None = None,
+) -> datetime | None:
+    """Attempt best-effort lookup of published timestamp from target HTML meta/time/JSON-LD; never guess."""
+    if not url or not url.startswith(("http://", "https://")):
+        return None
+    headers = {"User-Agent": user_agent, "Accept": "text/html,application/xhtml+xml"}
+    try:
+        if http_client is not None:
+            resp = await http_client.get(url, headers=headers)
+        else:
+            async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
+                resp = await client.get(url, headers=headers)
+        if resp.status_code >= 400 or not resp.text:
+            return None
+        html_snippet = resp.text[:120000]
+    except Exception:
+        return None
+
+    for rx in (_PUBLISHED_META_RE, _TIME_TAG_RE, _JSONLD_DATE_RE):
+        match = rx.search(html_snippet)
+        if match:
+            parsed = parse_relative_or_iso_date(match.group(1))
+            if parsed is not None:
+                return parsed
+    return None
+
+
 async def fetch_serpapi_results(
     crawler: BaseCrawler,
     *,
     api_key: str | None,
     query: str,
     num_results: int = 10,
+    start: int = 0,
     tbs: str | None = "qdr:d",
     http_client: httpx.AsyncClient | None = None,
 ) -> list[dict[str, Any]]:
@@ -94,6 +134,8 @@ async def fetch_serpapi_results(
         "num": max(1, min(num_results, 20)),
         "api_key": api_key.strip(),
     }
+    if start > 0:
+        params["start"] = start
     if tbs and tbs.strip():
         params["tbs"] = tbs.strip()
     headers = {"User-Agent": crawler.user_agent}
@@ -108,6 +150,8 @@ async def fetch_serpapi_results(
                 response = await client.get(SERPAPI_ENDPOINT, params=params, headers=headers)
                 response.raise_for_status()
                 payload = response.json()
+        if isinstance(payload, dict) and payload.get("error"):
+            raise RuntimeError(f"SerpAPI error: {payload['error']}")
         return list(payload.get("organic_results") or [])
 
-    return await crawler._execute_with_backoff(f"serpapi_search:{query[:60]}", _do_request)
+    return await crawler._execute_with_backoff(f"serpapi_search:{query[:60]}:{start}", _do_request)

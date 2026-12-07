@@ -22,9 +22,15 @@ def get_crawler(
     public_fallback: bool | None = None,
     force_mode: str | None = None,
 ) -> BaseCrawler:
-    """Instantiate MockCrawler or live platform crawler with optional public fallback."""
+    """Instantiate MockCrawler (strictly DEMO_MODE=true only) or live platform crawler."""
     cfg = settings or get_settings()
-    resolved_demo = cfg.DEMO_MODE if force_mode in (None, "auto") else (force_mode == "demo")
+    if not cfg.DEMO_MODE:
+        resolved_demo = False
+    elif force_mode in (None, "auto"):
+        resolved_demo = True
+    else:
+        resolved_demo = force_mode == "demo"
+
     if resolved_demo:
         return MockCrawler(platform=platform)
     use_fallback = (
@@ -32,8 +38,6 @@ def get_crawler(
         if public_fallback is None
         else bool(public_fallback)
     )
-    if force_mode == "live" and public_fallback is None:
-        use_fallback = True
     if platform == Platform.REDDIT:
         return RedditCrawler(settings=cfg, public_fallback=use_fallback)
     if platform == Platform.LINKEDIN:

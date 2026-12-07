@@ -16,14 +16,14 @@ class CrawlerSettings(Base):
     __tablename__ = "crawler_settings"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    frequency: Mapped[str] = mapped_column(String(64), nullable=False, default="6h")
+    frequency: Mapped[str] = mapped_column(String(64), nullable=False, default="1h")
     enabled_platforms: Mapped[dict[str, bool]] = mapped_column(
         JSON, nullable=False, default=default_enabled_platforms
     )
     fetch_mode: Mapped[str] = mapped_column(
         String(16), nullable=False, default="auto", server_default="auto"
     )
-    max_posts_per_run: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    max_posts_per_run: Mapped[int] = mapped_column(Integer, nullable=False, default=200)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(

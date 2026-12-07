@@ -22,7 +22,7 @@ class CrawlerSettingsUpdate(BaseModel):
     frequency: str | None = Field(default=None, min_length=2, max_length=64)
     enabled_platforms: dict[str, bool] | None = None
     fetch_mode: Literal["auto", "live", "demo"] | None = None
-    max_posts_per_run: int | None = Field(default=None, ge=1, le=500)
+    max_posts_per_run: int | None = Field(default=None, ge=1, le=2000)
 
     @field_validator("frequency")
     @classmethod

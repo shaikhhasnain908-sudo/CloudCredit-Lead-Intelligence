@@ -45,7 +45,7 @@ async def test_process_raw_posts_skips_llm_for_filtered_and_duplicates(client: T
             author_name=None,
             author_handle="u/founder_one",
             text="Our seed team urgently needs AWS credits for GPU training ASAP.",
-            posted_at=now - timedelta(days=1),
+            posted_at=now - timedelta(hours=12),
         ),
         # 2. Duplicate by tracking URL
         RawPost(
@@ -54,7 +54,7 @@ async def test_process_raw_posts_skips_llm_for_filtered_and_duplicates(client: T
             author_name=None,
             author_handle="u/founder_one",
             text="Our seed team urgently needs AWS credits for GPU training ASAP.",
-            posted_at=now - timedelta(days=1),
+            posted_at=now - timedelta(hours=12),
         ),
         # 3. Duplicate by content_hash (different URL, same normalized text)
         RawPost(
@@ -63,21 +63,21 @@ async def test_process_raw_posts_skips_llm_for_filtered_and_duplicates(client: T
             author_name=None,
             author_handle="u/founder_one",
             text="  our seed team urgently needs aws credits for gpu training asap. ",
-            posted_at=now - timedelta(days=1),
+            posted_at=now - timedelta(hours=12),
         ),
         # 4. Stage 1 filtered out (no buyer intent / no keyword)
         RawPost(
             platform=Platform.REDDIT,
             url="https://reddit.com/r/startups/comments/p_noise",
             text="What coffee machine does your engineering team use?",
-            posted_at=now - timedelta(days=2),
+            posted_at=now - timedelta(hours=12),
         ),
         # 5. Stage 2 filtered out by LLM (passes Stage 1 keyword+intent pattern, LLM says guide/not lead)
         RawPost(
             platform=Platform.REDDIT,
             url="https://reddit.com/r/startups/comments/p_guide",
             text="How does AWS Activate work? Here is my guide explaining how startups apply for free cloud credits.",
-            posted_at=now - timedelta(days=2),
+            posted_at=now - timedelta(hours=12),
         ),
     ]
 
@@ -94,7 +94,7 @@ async def test_process_raw_posts_skips_llm_for_filtered_and_duplicates(client: T
 
         saved = db.scalar(select(Lead))
         assert saved is not None
-        assert saved.keyword_matched == "AWS credits"
+        assert saved.keyword_matched in {"AWS credits", "need AWS credits"}
         assert saved.raw_llm_output is not None
         assert saved.author_name is None
         assert saved.company is None

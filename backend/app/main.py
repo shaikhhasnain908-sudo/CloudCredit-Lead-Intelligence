@@ -43,6 +43,21 @@ async def lifespan(_: FastAPI):
                             "ALTER TABLE crawler_settings ADD COLUMN fetch_mode VARCHAR(16) NOT NULL DEFAULT 'auto'"
                         )
                     )
+        if inspector.has_table("crawler_runs"):
+            run_cols = {col["name"] for col in inspector.get_columns("crawler_runs")}
+            with engine.begin() as conn:
+                if "filtered_out" not in run_cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE crawler_runs ADD COLUMN filtered_out INTEGER NOT NULL DEFAULT 0"
+                        )
+                    )
+                if "dropped_old" not in run_cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE crawler_runs ADD COLUMN dropped_old INTEGER NOT NULL DEFAULT 0"
+                        )
+                    )
         session_factory = get_session_factory()
         with session_factory() as db:
             seed_admin_user(db)
@@ -54,7 +69,7 @@ async def lifespan(_: FastAPI):
 
                 KeywordEngine.ensure_prd_keywords(db)
             if inspector.has_table("leads") and settings.APP_ENV != "test" and not settings.DEMO_MODE:
-                purge_non_live_leads(db, max_age_hours=24.0)
+                purge_non_live_leads(db, max_age_hours=float(settings.LEAD_WINDOW_HOURS))
         if inspector.has_table("crawler_settings"):
             scheduler.start()
     else:

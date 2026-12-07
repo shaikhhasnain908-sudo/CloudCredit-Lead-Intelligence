@@ -38,11 +38,18 @@ async def run_seed(db: Session | None = None, *, if_empty: bool = False) -> dict
         seed_default_crawler_settings(session)
         seed_default_keywords(session)
 
-        existing_leads = session.scalar(select(func.count()).select_from(Lead)) or 0
-        if if_empty and (existing_leads > 0 or not get_settings().DEMO_MODE):
+        if not get_settings().DEMO_MODE:
             return {
                 "skipped": True,
-                "reason": "leads already present" if existing_leads > 0 else "DEMO_MODE is false",
+                "reason": "DEMO_MODE is false (real-only mode enabled; demo seeding blocked)",
+                "total_leads": session.scalar(select(func.count()).select_from(Lead)) or 0,
+            }
+
+        existing_leads = session.scalar(select(func.count()).select_from(Lead)) or 0
+        if if_empty and existing_leads > 0:
+            return {
+                "skipped": True,
+                "reason": "leads already present",
                 "total_leads": existing_leads,
             }
 
@@ -57,6 +64,7 @@ async def run_seed(db: Session | None = None, *, if_empty: bool = False) -> dict
                 platform,
                 db=session,
                 extractor=extractor,
+                enforce_window=False,
             )
             results.append(result)
             session.add(
@@ -68,6 +76,8 @@ async def run_seed(db: Session | None = None, *, if_empty: bool = False) -> dict
                     posts_fetched=result.fetched,
                     leads_created=result.created,
                     duplicates_skipped=result.duplicates_skipped,
+                    filtered_out=result.filtered_out,
+                    dropped_old=result.dropped_old,
                 )
             )
         session.commit()
@@ -80,6 +90,7 @@ async def run_seed(db: Session | None = None, *, if_empty: bool = False) -> dict
                 platform,
                 db=session,
                 extractor=extractor,
+                enforce_window=False,
             )
             cross_run_dupes += rerun.duplicates_skipped
 

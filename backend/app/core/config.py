@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     ENABLE_PLAYWRIGHT: bool = False
     PUBLIC_LIVE_FALLBACK: bool = False
 
+    # Crawler data limits & rolling 24h window
+    LEAD_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)
+    REDDIT_MAX_POSTS_PER_KEYWORD: int = Field(default=200, ge=1, le=1000)
+    SERP_MAX_PAGES: int = Field(default=5, ge=1, le=20)
+    MAX_POSTS_PER_RUN_DEFAULT: int = Field(default=200, ge=10, le=2000)
+    CRAWLER_DEFAULT_FREQUENCY: str = "1h"
+
     # Rate-limiting & retry configuration
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = Field(default=60, ge=1, le=5000)
     CRAWLER_RATE_LIMIT_DELAY_SECONDS: float = Field(default=2.0, ge=0.0, le=60.0)

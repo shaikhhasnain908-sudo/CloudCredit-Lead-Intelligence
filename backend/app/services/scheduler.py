@@ -81,17 +81,21 @@ def resolve_fetch_mode(
     settings_row: CrawlerSettings | None,
     mode_override: str | None = None,
 ) -> tuple[str, bool]:
-    """Resolve effective crawl mode ('live'|'demo') and whether public live fallbacks are active."""
+    """Resolve effective crawl mode ('live'|'demo') and whether public live fallbacks are active.
+
+    When DEMO_MODE=false, MockCrawler/MockLLMAdapter are strictly disabled and mode is always 'live'.
+    """
+    if not cfg.DEMO_MODE:
+        return ("live", bool(cfg.PUBLIC_LIVE_FALLBACK))
+
     row_mode = getattr(settings_row, "fetch_mode", "auto") if settings_row is not None else "auto"
     override = mode_override if mode_override in {"live", "demo"} else None
 
     if override == "demo" or (override is None and row_mode == "demo"):
         return ("demo", False)
     if override == "live" or (override is None and row_mode == "live"):
-        return ("live", True)
-    if cfg.DEMO_MODE:
-        return ("demo", False)
-    return ("live", bool(cfg.PUBLIC_LIVE_FALLBACK))
+        return ("live", True if cfg.PUBLIC_LIVE_FALLBACK else True)
+    return ("demo", False)
 
 
 class CrawlerScheduler:
@@ -454,49 +458,59 @@ class CrawlerScheduler:
                 force_mode=effective_mode,
                 public_fallback=use_public_fallback,
             )
+            cfg = get_settings()
             collected: list[RawPost] = []
             seen_urls: set[str] = set()
-            # Allocate fair per-keyword quota (newest keywords first) so every active term is searched
             ordered_keywords = sorted(active_keywords, key=lambda kw: kw.id, reverse=True)
-            num_terms = len(ordered_keywords)
-            base_quota = max_posts // num_terms
-            remainder = max_posts % num_terms
-            platform_deadline = asyncio.get_running_loop().time() + 45.0
+            search_terms = (
+                KeywordEngine.expand_search_queries([kw.term for kw in ordered_keywords])
+                if effective_mode == "live"
+                else [kw.term for kw in ordered_keywords]
+            )
+            per_kw_limit = (
+                max(10, min(max_posts, int(cfg.REDDIT_MAX_POSTS_PER_KEYWORD)))
+                if platform == Platform.REDDIT
+                else max(10, min(max_posts, 100))
+            )
+            if effective_mode == "demo":
+                per_kw_limit = max(3, min(max_posts, 25))
 
-            for idx, kw in enumerate(ordered_keywords):
-                remaining = max_posts - len(collected)
-                if remaining <= 0:
-                    break
-                if effective_mode == "live" and idx >= 4 and asyncio.get_running_loop().time() >= platform_deadline:
-                    logger.info(
-                        "Platform live-fetch time budget reached; proceeding with collected posts",
-                        extra={"platform": platform.value, "collected": len(collected)},
-                    )
-                    break
-                kw_quota = max(10, base_quota + (1 if idx < remainder else 0))
-                if kw_quota <= 0:
-                    continue
-                batch = await crawler.search(kw.term, limit=kw_quota)
-                new_in_kw = 0
-                for post in batch:
-                    norm = normalize_source_url(post.url)
-                    if norm in seen_urls:
-                        continue
-                    seen_urls.add(norm)
-                    collected.append(post)
-                    new_in_kw += 1
+            sem = asyncio.Semaphore(3)
+            lock_collect = asyncio.Lock()
+
+            async def _fetch_term(term: str) -> None:
+                async with sem:
                     if len(collected) >= max_posts:
-                        break
-                self._emit(
-                    "keyword_fetched",
-                    platform=platform.value,
-                    run_id=run_id,
-                    keyword=kw.term,
-                    raw_count=new_in_kw,
-                    total_collected=len(collected),
-                )
+                        return
+                    batch = await crawler.search(term, limit=per_kw_limit)
+                    new_in_kw = 0
+                    async with lock_collect:
+                        for post in batch:
+                            norm = normalize_source_url(post.url)
+                            if norm in seen_urls:
+                                continue
+                            seen_urls.add(norm)
+                            collected.append(post)
+                            new_in_kw += 1
+                            if len(collected) >= max_posts:
+                                break
+                        total_now = len(collected)
+                    self._emit(
+                        "keyword_fetched",
+                        platform=platform.value,
+                        run_id=run_id,
+                        keyword=term,
+                        raw_count=new_in_kw,
+                        total_collected=total_now,
+                    )
 
-            extractor = AILeadExtractor(llm=MockLLMAdapter()) if effective_mode == "demo" else None
+            await asyncio.gather(*[_fetch_term(term) for term in search_terms])
+
+            extractor = (
+                AILeadExtractor(llm=MockLLMAdapter())
+                if (cfg.DEMO_MODE and effective_mode == "demo")
+                else None
+            )
 
             with session_factory() as db:
                 result = await process_raw_posts(
@@ -505,7 +519,8 @@ class CrawlerScheduler:
                     db=db,
                     keywords=active_keywords,
                     extractor=extractor,
-                    max_post_age_hours=24.0 if effective_mode == "live" else None,
+                    max_post_age_hours=(float(cfg.LEAD_WINDOW_HOURS) if effective_mode == "live" else None),
+                    enforce_window=(effective_mode != "demo"),
                 )
                 run_row = db.get(CrawlerRun, run_id)
                 assert run_row is not None
@@ -513,9 +528,20 @@ class CrawlerScheduler:
                 run_row.posts_fetched = result.fetched
                 run_row.leads_created = result.created
                 run_row.duplicates_skipped = result.duplicates
-                if result.errors > 0:
+                run_row.filtered_out = result.filtered_out
+                run_row.dropped_old = result.dropped_old
+                if result.errors > 0 and result.created == 0:
+                    run_row.status = CrawlerRunStatus.FAILED.value
+                    run_row.error_message = (
+                        result.last_error or f"{result.errors} post(s) failed AI extraction."
+                    )
+                elif result.errors > 0:
                     run_row.status = CrawlerRunStatus.PARTIAL.value
-                    run_row.error_message = f"{result.errors} post(s) failed AI extraction."
+                    run_row.error_message = (
+                        f"{result.errors} post(s) failed AI extraction: {result.last_error}"
+                        if result.last_error
+                        else f"{result.errors} post(s) failed AI extraction."
+                    )
                 else:
                     run_row.status = CrawlerRunStatus.SUCCESS.value
                 final_status = run_row.status
@@ -531,6 +557,7 @@ class CrawlerScheduler:
                 leads_created=result.created,
                 duplicates_skipped=result.duplicates,
                 filtered_out=result.filtered_out,
+                dropped_old=result.dropped_old,
                 error_message=final_err,
             )
 

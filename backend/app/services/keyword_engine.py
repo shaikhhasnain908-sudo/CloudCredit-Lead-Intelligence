@@ -19,14 +19,33 @@ DEFAULT_SEED_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("AWS startup credits", "AWS"),
     ("AWS Activate program", "AWS"),
     ("AWS Activate", "AWS"),
+    ("need AWS credits", "AWS"),
+    ("AWS credits rejected", "AWS"),
     ("free cloud credits", "GENERAL"),
+    ("how to get free cloud credits", "GENERAL"),
+    ("looking for cloud credits", "GENERAL"),
     ("Google Cloud credits", "GCP"),
     ("GCP credits", "GCP"),
+    ("startup credits GCP", "GCP"),
     ("Microsoft Azure credits", "AZURE"),
     ("Azure credits", "AZURE"),
     ("Microsoft for Startups credits", "AZURE"),
+    ("Azure Founders Hub credits", "AZURE"),
     ("cloud infrastructure support", "GENERAL"),
     ("cloud credits startup", "GENERAL"),
+)
+
+EXTRA_QUERY_VARIATIONS: tuple[str, ...] = (
+    "need AWS credits",
+    "AWS Activate application",
+    "AWS credits rejected",
+    "startup credits GCP",
+    "Google Cloud startup credits",
+    "Azure Founders Hub credits",
+    "Microsoft for Startups credits",
+    "how to get free cloud credits",
+    "looking for cloud credits",
+    "running out of AWS credits",
 )
 
 _TOKEN_SYNONYMS: dict[str, tuple[str, ...]] = {
@@ -261,3 +280,16 @@ class KeywordEngine:
                 ):
                     return term
         return None
+
+    @staticmethod
+    def expand_search_queries(base_terms: Sequence[str]) -> list[str]:
+        """Combine active DB terms with high-intent buyer query variations without duplicates."""
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for raw in [*base_terms, *EXTRA_QUERY_VARIATIONS]:
+            cleaned = raw.strip()
+            key = cleaned.lower()
+            if cleaned and key not in seen:
+                seen.add(key)
+                ordered.append(cleaned)
+        return ordered

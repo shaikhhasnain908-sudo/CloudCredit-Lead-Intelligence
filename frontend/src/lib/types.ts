@@ -130,6 +130,8 @@ export interface CrawlerRunRead {
   posts_fetched: number;
   leads_created: number;
   duplicates_skipped: number;
+  filtered_out?: number;
+  dropped_old?: number;
   error_message: string | null;
 }
 

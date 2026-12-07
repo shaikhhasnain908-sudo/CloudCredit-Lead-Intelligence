@@ -28,4 +28,6 @@ class CrawlerRun(Base):
     posts_fetched: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     leads_created: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     duplicates_skipped: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    filtered_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    dropped_old: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -1,6 +1,6 @@
 """Tests for Reddit/LinkedIn/Quora crawlers, missing-creds handling, and APScheduler locking/rescheduling."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 from types import SimpleNamespace
 
@@ -43,8 +43,12 @@ def _test_settings(**overrides: object) -> Settings:
     return Settings(**base)
 
 
-async def test_reddit_crawler_searches_all_and_target_subreddits_plus_comments() -> None:
+async def test_reddit_crawler_searches_all_and_target_subreddits_posts_only_24h() -> None:
     searched_subreddits: list[str] = []
+    recorded_params: list[tuple[str, str, str]] = []
+    now = datetime.now(timezone.utc)
+    ts_23h = int((now - timedelta(hours=23)).timestamp())
+    ts_25h = int((now - timedelta(hours=25)).timestamp())
 
     class FakeComments(list):
         def replace_more(self, limit: int = 0) -> None:
@@ -54,14 +58,15 @@ async def test_reddit_crawler_searches_all_and_target_subreddits_plus_comments()
         def __init__(self, name: str) -> None:
             self.name = name
 
-        def search(self, keyword: str, sort: str = "new", time_filter: str = "month", limit: int = 10):
+        def search(self, keyword: str, sort: str = "new", time_filter: str = "day", limit: int = 200):
             searched_subreddits.append(self.name)
+            recorded_params.append((self.name, sort, time_filter))
             if self.name == "startups":
                 comment = SimpleNamespace(
                     body="We also need AWS credits urgently for our seed startup!",
                     permalink="/r/startups/comments/abc/need_credits/c1/",
                     author="comment_dev",
-                    created_utc=1733000100,
+                    created_utc=ts_23h,
                 )
                 return [
                     SimpleNamespace(
@@ -69,10 +74,28 @@ async def test_reddit_crawler_searches_all_and_target_subreddits_plus_comments()
                         selftext="Running out of credits on AWS for GPU training.",
                         permalink="/r/startups/comments/abc/need_credits/",
                         author="founder_op",
-                        created_utc=1733000000,
+                        created_utc=ts_23h,
                         subreddit="startups",
                         comments=FakeComments([comment]),
-                    )
+                    ),
+                    SimpleNamespace(
+                        title="Old 25h AWS startup credits post",
+                        selftext="Should be excluded by strict 24h cutoff.",
+                        permalink="/r/startups/comments/old25/old_post/",
+                        author="old_op",
+                        created_utc=ts_25h,
+                        subreddit="startups",
+                        comments=FakeComments([]),
+                    ),
+                    SimpleNamespace(
+                        title="Undated AWS credits post",
+                        selftext="Missing created_utc should be dropped.",
+                        permalink="/r/startups/comments/nodate/no_date/",
+                        author="nodate_op",
+                        created_utc=None,
+                        subreddit="startups",
+                        comments=FakeComments([]),
+                    ),
                 ]
             return []
 
@@ -85,21 +108,25 @@ async def test_reddit_crawler_searches_all_and_target_subreddits_plus_comments()
         reddit_client=FakePrawClient(),
         rate_limit_delay=0.0,
     )
-    posts = await crawler.search("AWS credits", limit=20)
+    posts = await crawler.search("AWS credits", limit=200)
 
     assert "all" in searched_subreddits
     for sub in TARGET_SUBREDDITS:
         assert sub in searched_subreddits
-    assert len(posts) == 2
-    assert any(p.metadata.get("kind") == "submission" for p in posts)
-    assert any(p.metadata.get("kind") == "comment" for p in posts)
+    assert all(sort == "new" and tf == "day" for _, sort, tf in recorded_params)
+    assert len(posts) == 1
+    assert posts[0].metadata.get("kind") == "submission"
+    assert all(p.metadata.get("kind") != "comment" for p in posts)
+    assert "old25" not in posts[0].url and "nodate" not in posts[0].url
 
 
 async def test_linkedin_and_quora_crawlers_serpapi_and_backoff() -> None:
     calls = {"count": 0}
+    seen_tbs: list[str | None] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["count"] += 1
+        seen_tbs.append(request.url.params.get("tbs"))
         if calls["count"] == 1:
             return httpx.Response(429, headers={"Retry-After": "0"}, text="rate limited")
         return httpx.Response(
@@ -110,8 +137,20 @@ async def test_linkedin_and_quora_crawlers_serpapi_and_backoff() -> None:
                         "link": "https://www.linkedin.com/posts/jane-doe_aws-credits-activity-123",
                         "title": "Jane Doe on LinkedIn: Need AWS Activate credits",
                         "snippet": "Looking for AWS startup credits for our seed team.",
-                        "date": "2 days ago",
-                    }
+                        "date": "2 hours ago",
+                    },
+                    {
+                        "link": "https://www.linkedin.com/in/jane-doe-profile",
+                        "title": "Jane Doe - Software Engineer - LinkedIn",
+                        "snippet": "Profile page should never pass posts-only check.",
+                        "date": "2 hours ago",
+                    },
+                    {
+                        "link": "https://www.linkedin.com/posts/old-founder_aws-credits-456",
+                        "title": "Old Founder on LinkedIn: Need AWS credits",
+                        "snippet": "Older than 24h window.",
+                        "date": "25 hours ago",
+                    },
                 ]
             },
         )
@@ -127,9 +166,11 @@ async def test_linkedin_and_quora_crawlers_serpapi_and_backoff() -> None:
         results = await li.search("AWS credits", limit=5)
 
     assert calls["count"] == 2  # retried once after 429
+    assert all(t == "qdr:d" for t in seen_tbs)
     assert len(results) == 1
     assert results[0].platform == Platform.LINKEDIN
     assert results[0].author_name == "Jane Doe"
+    assert "/posts/" in results[0].url
 
     # Missing SERP_API_KEY raises clean CrawlerCredentialsMissingError
     quora_missing = QuoraCrawler(settings=_test_settings(SERP_API_KEY=None))

@@ -201,7 +201,7 @@ async def import_leads(
                 )
             )
 
-    return await process_raw_posts(raw_posts, default_platform, db=db)
+    return await process_raw_posts(raw_posts, default_platform, db=db, enforce_window=False)
 
 
 @router.get("/{lead_id}", response_model=LeadRead, summary="Get a single lead by ID")

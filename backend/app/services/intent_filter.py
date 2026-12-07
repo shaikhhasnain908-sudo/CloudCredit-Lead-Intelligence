@@ -28,14 +28,15 @@ INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("account or quota or billing", re.compile(r"\b(?:free[\s-]tier|new\s+account|spend\s+limit|quotas?|billing|pay-as-you-go|payment\s+threshold|support\s+case|account\s+suspended)\b", re.IGNORECASE)),
     ("credit incentive amount", re.compile(r"\$\s?\d+[kKmM]?(?:,\d{3})*\s+(?:in\s+)?(?:aws|gcp|google\s+cloud|azure|cloud)?\s*credits?\b", re.IGNORECASE)),
     ("buyer question", re.compile(r"\b(?:what\s+can\s+(?:a|we|i)|should\s+(?:i|we)|any\s+(?:tips|advice|suggestions?|recommendations?)|feedback\s+on)\b", re.IGNORECASE)),
-    ("help or troubleshooting", re.compile(r"\b(?:need\s+help|please\s+help|can'?t\s+verify|not\s+approved|wasn'?t\s+approved|appeal\s+filed|suspended|unassigned|safe\s+to\s+host|collaborate|colloborate)\b", re.IGNORECASE)),
+    ("help or troubleshooting", re.compile(r"\b(?:need\s+help|please\s+help|can'?t\s+verify|not\s+approved|wasn'?t\s+approved|rejected|declined|denied|appeal\s+filed|suspended|unassigned|safe\s+to\s+host|collaborate|colloborate)\b", re.IGNORECASE)),
 )
 
 _SPAM_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:we\s+sell|selling\s+(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?|vouchers?))\b", re.IGNORECASE),
     re.compile(r"\b(?:buy\s+(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?)|get\s+instant\s+access)\b", re.IGNORECASE),
     re.compile(r"\b(?:click\s+my\s+referral\s+link|use\s+my\s+promo\s+code\s+to\s+buy)\b", re.IGNORECASE),
-    re.compile(r"\b(?:coupon\s+code|voucher\s+generator|cracked\s+account|account\s+for\s+sale)\b", re.IGNORECASE),
+    re.compile(r"\b(?:coupon\s+code|voucher\s+generator|cracked\s+account|account\s+for\s+sale|dm\s+(?:me\s+)?for\s+(?:cheap|discounted)\s+credits?)\b", re.IGNORECASE),
+    re.compile(r"\b(?:we\s+(?:are|re)\s+hiring|#hiring|apply\s+now\s+for\s+(?:job|role|internship))\b", re.IGNORECASE),
 )
 
 

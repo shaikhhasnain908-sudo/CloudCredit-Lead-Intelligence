@@ -1,30 +1,43 @@
 """Reddit crawler powered by official Reddit API via PRAW."""
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Any
 
 import praw
 
 from app.core.config import Settings
-from app.crawlers.base import BaseCrawler, CrawlerCredentialsMissingError, RawPost
+from app.crawlers.base import (
+    BaseCrawler,
+    CrawlerCredentialsMissingError,
+    RawPost,
+    is_profile_or_non_post,
+)
 from app.crawlers.live_public import fetch_reddit_public_posts
 from app.models.enums import Platform
 
 logger = logging.getLogger(__name__)
 
 TARGET_SUBREDDITS: tuple[str, ...] = (
-    "aws",
-    "AWSCertifications",
     "startups",
-    "SaaS",
-    "devops",
-    "googlecloud",
-    "azure",
     "Entrepreneur",
+    "SaaS",
+    "aws",
+    "googlecloud",
+    "AZURE",
+    "devops",
+    "webdev",
+    "programming",
     "indiehackers",
+    "smallbusiness",
+    "EntrepreneurRideAlong",
+    "cscareerquestions",
     "learnprogramming",
+    "MachineLearning",
+    "selfhosted",
+    "ycombinator",
+    "SideProject",
 )
 
 
@@ -96,48 +109,22 @@ class RedditCrawler(BaseCrawler):
         *,
         max_comments: int = 3,
     ) -> list[RawPost]:
-        posts: list[RawPost] = []
-        comments_obj = getattr(submission, "comments", None)
-        if comments_obj is None:
-            return posts
-        if hasattr(comments_obj, "replace_more"):
-            try:
-                comments_obj.replace_more(limit=0)
-            except Exception:
-                pass
-
-        tokens = [t.lower() for t in keyword.split() if len(t) >= 3]
-        for comment in list(comments_obj)[:15]:
-            body = getattr(comment, "body", "") or ""
-            if not body or body in {"[deleted]", "[removed]"}:
-                continue
-            lowered = body.lower()
-            if not any(tok in lowered for tok in tokens) and "credit" not in lowered:
-                continue
-            permalink = getattr(comment, "permalink", "") or ""
-            if not permalink:
-                continue
-            author = getattr(comment, "author", None)
-            author_str = str(author) if author else None
-            posts.append(
-                RawPost(
-                    platform=Platform.REDDIT,
-                    url=f"https://www.reddit.com{permalink}",
-                    author_name=None,
-                    author_handle=f"u/{author_str}" if author_str else None,
-                    text=body.strip(),
-                    posted_at=RedditCrawler._to_utc_datetime(getattr(comment, "created_utc", None)),
-                    metadata={"kind": "comment", "subreddit": str(getattr(submission, "subreddit", ""))},
-                )
-            )
-            if len(posts) >= max_comments:
-                break
-        return posts
+        """Disabled by policy: posts-only mode forbids ingesting Reddit comments/replies."""
+        return []
 
     def _search_subreddit_sync(self, client: Any, subreddit_name: str, keyword: str, limit: int) -> list[RawPost]:
         results: list[RawPost] = []
+        window_hours = int(getattr(self.settings, "LEAD_WINDOW_HOURS", 24))
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=window_hours)
         subreddit = client.subreddit(subreddit_name)
         for submission in subreddit.search(keyword, sort="new", time_filter="day", limit=limit):
+            posted_at = self._to_utc_datetime(getattr(submission, "created_utc", None))
+            if posted_at is None:
+                continue
+            if posted_at < cutoff:
+                # Results are sorted newest-first (`sort="new"`): stop paginating once outside the 24h window.
+                break
+
             title = getattr(submission, "title", "") or ""
             selftext = getattr(submission, "selftext", "") or ""
             full_text = f"{title}\n\n{selftext}".strip() if selftext else title.strip()
@@ -149,7 +136,7 @@ class RedditCrawler(BaseCrawler):
                 if permalink
                 else getattr(submission, "url", "")
             )
-            if not url:
+            if not url or is_profile_or_non_post(url, full_text):
                 continue
             author = getattr(submission, "author", None)
             author_str = str(author) if author else None
@@ -160,42 +147,53 @@ class RedditCrawler(BaseCrawler):
                     author_name=None,
                     author_handle=f"u/{author_str}" if author_str else None,
                     text=full_text,
-                    posted_at=self._to_utc_datetime(getattr(submission, "created_utc", None)),
+                    posted_at=posted_at,
                     metadata={
                         "kind": "submission",
                         "subreddit": str(getattr(submission, "subreddit", subreddit_name)),
                     },
                 )
             )
-            results.extend(self._extract_relevant_comments(submission, keyword))
         return results
 
-    async def search(self, keyword: str, limit: int = 50) -> list[RawPost]:
-        """Search Reddit via official PRAW credentials or zero-key Arctic Shift/PullPush fallback."""
+    async def search(self, keyword: str, limit: int | None = None) -> list[RawPost]:
+        """Search Reddit submissions via official PRAW credentials strictly within LEAD_WINDOW_HOURS."""
+        effective_limit = int(
+            limit if limit is not None else getattr(self.settings, "REDDIT_MAX_POSTS_PER_KEYWORD", 200)
+        )
+        window_hours = float(getattr(self.settings, "LEAD_WINDOW_HOURS", 24))
         if not self.is_configured():
             if self.public_fallback:
                 await asyncio.sleep(0.15)
                 return await fetch_reddit_public_posts(
                     keyword,
-                    limit=limit,
+                    limit=effective_limit,
+                    max_age_hours=window_hours,
                     user_agent=self.user_agent,
                 )
+            self._get_client()  # raises CrawlerCredentialsMissingError cleanly
+
         try:
             client = self._get_client()
         except Exception as exc:
             if self._reddit_client is None and self.public_fallback:
                 logger.warning("Reddit PRAW auth failed; falling back to public sources", extra={"error": str(exc)})
-                return await fetch_reddit_public_posts(keyword, limit=limit, user_agent=self.user_agent)
+                return await fetch_reddit_public_posts(
+                    keyword,
+                    limit=effective_limit,
+                    max_age_hours=window_hours,
+                    user_agent=self.user_agent,
+                )
             raise
         scopes = ("all",) + TARGET_SUBREDDITS
-        per_scope_limit = max(3, min(15, max(1, limit // len(scopes)) + 2))
+        per_scope_limit = max(25, min(200, max(1, effective_limit // 4)))
 
         collected: list[RawPost] = []
         seen_urls: set[str] = set()
 
         try:
             for sub_name in scopes:
-                if len(collected) >= limit:
+                if len(collected) >= effective_limit:
                     break
                 batch = await self._execute_with_backoff(
                     f"reddit_search:r/{sub_name}:{keyword}",
@@ -208,12 +206,17 @@ class RedditCrawler(BaseCrawler):
                         continue
                     seen_urls.add(item.url)
                     collected.append(item)
-                    if len(collected) >= limit:
+                    if len(collected) >= effective_limit:
                         break
         except Exception as exc:
             if self._reddit_client is None and self.public_fallback and not collected:
                 logger.warning("Reddit PRAW search failed; falling back to public sources", extra={"error": str(exc)})
-                return await fetch_reddit_public_posts(keyword, limit=limit, user_agent=self.user_agent)
+                return await fetch_reddit_public_posts(
+                    keyword,
+                    limit=effective_limit,
+                    max_age_hours=window_hours,
+                    user_agent=self.user_agent,
+                )
             raise
 
         return collected

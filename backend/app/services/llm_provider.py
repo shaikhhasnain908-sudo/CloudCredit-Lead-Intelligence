@@ -52,7 +52,8 @@ class GeminiAdapter(BaseLLMProvider):
 
     def __init__(self, api_key: str | None, model: str | None = None) -> None:
         self.api_key = api_key
-        self.model = model or "gemini-2.5-flash"
+        self._explicit_model = bool(model and model.strip())
+        self.model = model.strip() if self._explicit_model else "gemini-2.5-flash"
 
     async def complete_json_text(
         self,
@@ -63,9 +64,6 @@ class GeminiAdapter(BaseLLMProvider):
     ) -> str:
         if not self.api_key:
             raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini")
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        )
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
@@ -74,10 +72,23 @@ class GeminiAdapter(BaseLLMProvider):
                 "responseMimeType": "application/json",
             },
         }
+        candidates_order = (
+            [self.model]
+            if self._explicit_model
+            else [self.model, "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+        )
+        data: dict[str, Any] = {}
         async with httpx.AsyncClient(timeout=30.0, trust_env=use_proxy_env()) as client:
-            response = await client.post(url, params={"key": self.api_key}, json=payload)
-            response.raise_for_status()
-            data = response.json()
+            for idx, candidate_model in enumerate(candidates_order):
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{candidate_model}:generateContent"
+                )
+                response = await client.post(url, params={"key": self.api_key}, json=payload)
+                if response.status_code == 404 and idx + 1 < len(candidates_order):
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                break
         candidates = data.get("candidates") or []
         parts = ((candidates[0] if candidates else {}).get("content") or {}).get("parts") or []
         return str((parts[0] if parts else {}).get("text") or "")
@@ -88,7 +99,8 @@ class AnthropicAdapter(BaseLLMProvider):
 
     def __init__(self, api_key: str | None, model: str | None = None) -> None:
         self.api_key = api_key
-        self.model = model or "claude-3-5-sonnet-latest"
+        self._explicit_model = bool(model and model.strip())
+        self.model = model.strip() if self._explicit_model else "claude-sonnet-4-6"
 
     async def complete_json_text(
         self,
@@ -104,19 +116,29 @@ class AnthropicAdapter(BaseLLMProvider):
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-        payload = {
-            "model": self.model,
-            "max_tokens": 1024,
-            "temperature": temperature,
-            "system": system_prompt,
-            "messages": [{"role": "user", "content": user_prompt}],
-        }
+        candidates_order = (
+            [self.model]
+            if self._explicit_model
+            else [self.model, "claude-haiku-4-5", "claude-sonnet-4-5"]
+        )
+        data: dict[str, Any] = {}
         async with httpx.AsyncClient(timeout=30.0, trust_env=use_proxy_env()) as client:
-            response = await client.post(
-                "https://api.anthropic.com/v1/messages", headers=headers, json=payload
-            )
-            response.raise_for_status()
-            data = response.json()
+            for idx, candidate_model in enumerate(candidates_order):
+                payload = {
+                    "model": candidate_model,
+                    "max_tokens": 1024,
+                    "temperature": temperature,
+                    "system": system_prompt,
+                    "messages": [{"role": "user", "content": user_prompt}],
+                }
+                response = await client.post(
+                    "https://api.anthropic.com/v1/messages", headers=headers, json=payload
+                )
+                if response.status_code == 404 and idx + 1 < len(candidates_order):
+                    continue
+                response.raise_for_status()
+                data = response.json()
+                break
         content = data.get("content") or []
         return str((content[0] if content else {}).get("text") or "")
 
@@ -126,7 +148,7 @@ class OpenAIAdapter(BaseLLMProvider):
 
     def __init__(self, api_key: str | None, model: str | None = None) -> None:
         self.api_key = api_key
-        self.model = model or "gpt-4o-mini"
+        self.model = model.strip() if model and model.strip() else "gpt-4o-mini"
 
     async def complete_json_text(
         self,

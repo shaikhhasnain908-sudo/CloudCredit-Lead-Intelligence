@@ -187,9 +187,18 @@ async def test_live_quora_and_linkedin_google_news_rss_and_spam_filter() -> None
     assert spam_stage1.rejection_reason == "promotional_spam"
 
 
-async def test_ai_extractor_keyless_live_heuristic_fallback(monkeypatch) -> None:
+async def test_demo_mode_false_never_uses_mock_crawler_or_mock_llm(
+    client: TestClient, monkeypatch
+) -> None:
+    import pytest
+    from app.crawlers.mock import MockCrawler
+    from app.db.seed_leads import run_seed
+    from app.db.session import get_session_factory
+    from app.services.ai_extractor import AIExtractionError
+
     live_no_llm = Settings(
         DEMO_MODE=False,
+        PUBLIC_LIVE_FALLBACK=False,
         LLM_PROVIDER=LLMProvider.GEMINI,
         GEMINI_API_KEY=None,
         JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
@@ -197,14 +206,27 @@ async def test_ai_extractor_keyless_live_heuristic_fallback(monkeypatch) -> None
         ADMIN_PASSWORD="TestAdminPass123!",
     )
     monkeypatch.setattr("app.services.ai_extractor.get_settings", lambda: live_no_llm)
+    monkeypatch.setattr("app.db.seed_leads.get_settings", lambda: live_no_llm)
 
+    # get_crawler must NEVER return MockCrawler when DEMO_MODE=false, even if force_mode="demo"
+    for platform in (Platform.REDDIT, Platform.LINKEDIN, Platform.QUORA):
+        crawler = get_crawler(platform, settings=live_no_llm, force_mode="demo")
+        assert not isinstance(crawler, MockCrawler)
+
+    # Seeding demo leads is strictly skipped when DEMO_MODE=false
+    with get_session_factory()() as db:
+        seed_res = await run_seed(db=db, if_empty=False)
+        assert seed_res["skipped"] is True
+
+    # AILeadExtractor with missing key in DEMO_MODE=false raises AIExtractionError instead of using MockLLMAdapter
     extractor = AILeadExtractor()
-    post = get_crawler(Platform.REDDIT, settings=Settings(DEMO_MODE=True)).search("AWS credits", limit=1)
-    sample_post = (await post)[0]
-
-    extracted = await extractor.extract(sample_post, keyword_matched="AWS credits")
-    assert extracted.raw_llm_output["provider"] == "heuristic_no_api_key"
-    assert extracted.output.is_relevant_lead is True
+    sample_post = (
+        await get_crawler(Platform.REDDIT, settings=Settings(DEMO_MODE=True)).search(
+            "AWS credits", limit=1
+        )
+    )[0]
+    with pytest.raises(AIExtractionError, match="not configured"):
+        await extractor.extract(sample_post, keyword_matched="AWS credits")
 
 
 def test_settings_fetch_mode_toggle_and_sse_stream_and_async_run(
@@ -406,4 +428,163 @@ def test_profile_urls_and_bio_headlines_are_strictly_rejected() -> None:
         )
         is False
     )
+
+
+async def test_pipeline_strict_24h_window_23h_kept_25h_and_missing_dropped_and_posts_only(
+    client: TestClient,
+) -> None:
+    from app.crawlers.base import RawPost
+    from app.db.session import get_session_factory
+    from app.services.llm_provider import MockLLMAdapter
+    from app.services.pipeline import process_raw_posts
+
+    now = datetime.now(timezone.utc)
+    extractor = AILeadExtractor(llm=MockLLMAdapter())
+
+    posts = [
+        # 23h old -> KEPT
+        RawPost(
+            platform=Platform.REDDIT,
+            url="https://www.reddit.com/r/startups/comments/keep23/need_aws_credits/",
+            author_handle="u/builder23",
+            text="Our seed startup needs AWS credits for GPU training ASAP.",
+            posted_at=now - timedelta(hours=23),
+            metadata={"kind": "submission"},
+        ),
+        # 25h old -> DROPPED (dropped_old)
+        RawPost(
+            platform=Platform.REDDIT,
+            url="https://www.reddit.com/r/startups/comments/drop25/old_aws_credits/",
+            author_handle="u/builder25",
+            text="Our seed startup needs AWS credits for GPU training.",
+            posted_at=now - timedelta(hours=25),
+            metadata={"kind": "submission"},
+        ),
+        # Missing date -> DROPPED (dropped_old)
+        RawPost(
+            platform=Platform.REDDIT,
+            url="https://www.reddit.com/r/startups/comments/dropnone/missing_date/",
+            author_handle="u/buildernone",
+            text="Our seed startup needs AWS credits for GPU training.",
+            posted_at=None,
+            metadata={"kind": "submission"},
+        ),
+        # Comment / reply -> DROPPED (posts-only)
+        RawPost(
+            platform=Platform.REDDIT,
+            url="https://www.reddit.com/r/startups/comments/keep23/need_aws_credits/c9xyz12/",
+            author_handle="u/commenter",
+            text="We also need AWS credits ASAP.",
+            posted_at=now - timedelta(hours=2),
+            metadata={"kind": "comment"},
+        ),
+        # LinkedIn profile URL -> DROPPED
+        RawPost(
+            platform=Platform.LINKEDIN,
+            url="https://www.linkedin.com/in/founder-profile-url",
+            text="Looking for AWS credits.",
+            posted_at=now - timedelta(hours=1),
+        ),
+        # Quora company/topic URL -> DROPPED
+        RawPost(
+            platform=Platform.QUORA,
+            url="https://www.quora.com/topic/Amazon-Web-Services",
+            text="How to get AWS credits for startups?",
+            posted_at=now - timedelta(hours=1),
+        ),
+    ]
+
+    with get_session_factory()() as db:
+        res = await process_raw_posts(posts, Platform.REDDIT, db=db, extractor=extractor, enforce_window=True)
+
+    assert res.fetched == 6
+    assert res.created == 1
+    assert res.dropped_old == 2
+    assert res.filtered_out == 5
+
+
+async def test_serpapi_pagination_and_html_date_fallback_and_drop_unknown() -> None:
+    from app.crawlers.quora import QuoraCrawler
+
+    seen_starts: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "serpapi.com" in url:
+            seen_starts.append(request.url.params.get("start"))
+            assert request.url.params.get("tbs") == "qdr:d"
+            start = int(request.url.params.get("start") or "0")
+            if start == 0:
+                items = [
+                    {
+                        "link": f"https://www.quora.com/How-do-startups-get-AWS-credits-{i}",
+                        "title": f"How do startups get AWS credits {i}? - Quora",
+                        "snippet": "Need AWS Activate startup credits.",
+                        "date": "3 hours ago",
+                    }
+                    for i in range(20)
+                ]
+                return httpx.Response(200, json={"organic_results": items})
+            return httpx.Response(
+                200,
+                json={
+                    "organic_results": [
+                        {
+                            "link": "https://www.quora.com/Need-GCP-credits-meta-date-question",
+                            "title": "Need GCP credits meta date question - Quora",
+                            "snippet": "Looking for Google Cloud startup credits.",
+                        },
+                        {
+                            "link": "https://www.quora.com/Undated-page-must-be-dropped",
+                            "title": "Undated page must be dropped - Quora",
+                            "snippet": "Looking for Azure startup credits.",
+                        },
+                    ]
+                },
+            )
+        if "Need-GCP-credits-meta-date-question" in url:
+            recent_iso = (datetime.now(timezone.utc) - timedelta(hours=4)).isoformat()
+            return httpx.Response(
+                200,
+                text=f'<html><head><meta property="article:published_time" content="{recent_iso}"></head></html>',
+            )
+        return httpx.Response(200, text="<html><head><title>No date</title></head></html>")
+
+    cfg = Settings(
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+        DEMO_MODE=False,
+        SERP_API_KEY="serp-test-key",
+        SERP_MAX_PAGES=3,
+        CRAWLER_RATE_LIMIT_DELAY_SECONDS=0.0,
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        qu = QuoraCrawler(settings=cfg, http_client=client, rate_limit_delay=0.0, backoff_base_seconds=0.0)
+        results = await qu.search("AWS credits", limit=25)
+
+    assert seen_starts == [None, "20"]
+    assert len(results) == 21
+    urls = {r.url for r in results}
+    assert "https://www.quora.com/Need-GCP-credits-meta-date-question" in urls
+    assert "https://www.quora.com/Undated-page-must-be-dropped" not in urls
+
+
+def test_check_keys_endpoint_and_keyword_expansion(client: TestClient) -> None:
+    from app.services.keyword_engine import KeywordEngine
+
+    expanded = KeywordEngine.expand_search_queries(["AWS credits"])
+    assert "AWS credits" in expanded
+    assert "need AWS credits" in expanded
+    assert "Azure Founders Hub credits" in expanded
+
+    headers = _admin_headers(client)
+    for path in ("/crawler/check-keys", "/api/crawler/check-keys"):
+        res = client.get(path, headers=headers)
+        assert res.status_code == 200
+        body = res.json()
+        assert "results" in body and len(body["results"]) == 3
+        services = {item["service"] for item in body["results"]}
+        assert "reddit" in services and "serpapi" in services
+        assert any(s.startswith("llm:") for s in services)
 
