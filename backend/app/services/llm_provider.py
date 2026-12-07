@@ -15,7 +15,11 @@ from app.services.scorer import LeadScorer
 
 _NON_LEAD_PATTERN = re.compile(
     r"\b(?:here\s+is\s+(?:my|a)\s+(?:guide|blog|article|tutorial)|how\s+does\s+aws\s+activate\s+work\s*\?|"
-    r"we\s+are\s+hiring|we're\s+hiring|#hiring|open\s+roles|b\.?tech\s+graduate|fresher|"
+    r"writing\s+a\s+(?:comparison\s+)?(?:blog|article)|comparison\s+article|industry\s+report|"
+    r"you\s+(?:should|can)\s+(?:apply|try|get|claim)\s+(?:for\s+)?(?:aws|gcp|azure|cloud)|"
+    r"i\s+(?:recommend|suggest)\s+(?:applying|aws\s+activate|founders?\s+hub|google\s+for\s+startups)|"
+    r"tip\s+for\s+(?:startups|founders)|"
+    r"we\s+(?:are|re)\s+hiring|#hiring|open\s+roles|b\.?tech\s+graduate|fresher|"
     r"aspiring\s+(?:software|ai|ml|data)|professional\s+profile|promo\s+code\s+giveaway)\b",
     re.IGNORECASE,
 )

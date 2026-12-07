@@ -65,6 +65,38 @@ def test_stage1_discards_irrelevant_posts_before_llm() -> None:
     assert spam.rejection_reason == "promotional_spam"
 
 
+@pytest.mark.parametrize(
+    "advisor_or_promo_text",
+    [
+        "You should apply for AWS Activate if you need AWS credits.",
+        "I recommend applying to Microsoft for Startups for Azure credits.",
+        "Have you tried applying for AWS Activate? Startups can get $5,000 in AWS credits.",
+        "If you need AWS credits, try AWS Activate or reach out to an accelerator.",
+        "For founders looking for free cloud credits, here are 5 ways to get AWS Activate.",
+        "Here is my guide explaining how startups apply for AWS credits.",
+        "We offer up to $100k in AWS credits through our accelerator — applications open!",
+        "Tip for founders: to get AWS credits, first apply through Founders Hub.",
+        "Excited to share we just received $100k in AWS credits for our startup!",
+    ],
+)
+def test_stage1_rejects_advisors_suggestions_guides_and_offers(advisor_or_promo_text: str) -> None:
+    filt = IntentFilter()
+    terms = ["AWS Activate", "AWS credits", "Azure credits", "free cloud credits"]
+    res = filt.evaluate_stage1(advisor_or_promo_text, terms)
+    assert res.passed is False
+    assert res.rejection_reason == "suggestion_or_advice_not_buyer"
+
+
+def test_stage1_allows_first_person_seeker_even_asking_for_recommendations() -> None:
+    filt = IntentFilter()
+    terms = ["AWS credits", "Azure credits", "AWS Activate"]
+    seeker = filt.evaluate_stage1(
+        "Our AWS Activate application was rejected — any recommendations on where we can apply for AWS credits?",
+        terms,
+    )
+    assert seeker.passed is True
+
+
 def test_stage2_llm_confirmation() -> None:
     assert IntentFilter.confirm_stage2(True) is True
     assert IntentFilter.confirm_stage2(False) is False

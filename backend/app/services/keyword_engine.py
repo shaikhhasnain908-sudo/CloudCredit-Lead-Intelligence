@@ -37,13 +37,13 @@ DEFAULT_SEED_KEYWORDS: tuple[tuple[str, str], ...] = (
 
 EXTRA_QUERY_VARIATIONS: tuple[str, ...] = (
     "need AWS credits",
+    "looking for AWS credits",
     "AWS Activate application",
     "AWS credits rejected",
     "startup credits GCP",
-    "Google Cloud startup credits",
+    "need GCP credits",
     "Azure Founders Hub credits",
-    "Microsoft for Startups credits",
-    "how to get free cloud credits",
+    "looking for Azure credits",
     "looking for cloud credits",
     "running out of AWS credits",
 )

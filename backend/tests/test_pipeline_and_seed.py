@@ -65,18 +65,18 @@ async def test_process_raw_posts_skips_llm_for_filtered_and_duplicates(client: T
             text="  our seed team urgently needs aws credits for gpu training asap. ",
             posted_at=now - timedelta(hours=12),
         ),
-        # 4. Stage 1 filtered out (no buyer intent / no keyword)
+        # 4. Stage 1 filtered out (advisor suggesting credits to others, NOT seeking)
         RawPost(
             platform=Platform.REDDIT,
-            url="https://reddit.com/r/startups/comments/p_noise",
-            text="What coffee machine does your engineering team use?",
-            posted_at=now - timedelta(hours=12),
+            url="https://reddit.com/r/startups/comments/p_advisor",
+            text="If you need AWS credits, I recommend applying to AWS Activate — startups can get $5k easily.",
+            posted_at=now - timedelta(hours=6),
         ),
-        # 5. Stage 2 filtered out by LLM (passes Stage 1 keyword+intent pattern, LLM says guide/not lead)
+        # 5. Stage 2 filtered out by LLM (passes Stage 1 keyword+intent pattern, LLM says article/not buyer)
         RawPost(
             platform=Platform.REDDIT,
-            url="https://reddit.com/r/startups/comments/p_guide",
-            text="How does AWS Activate work? Here is my guide explaining how startups apply for free cloud credits.",
+            url="https://reddit.com/r/startups/comments/p_article",
+            text="Does anyone know how AWS Activate eligibility changed this year? Writing a comparison article on free cloud credits.",
             posted_at=now - timedelta(hours=12),
         ),
     ]
