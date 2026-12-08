@@ -137,6 +137,15 @@ async def fetch_page_published_at(
     return None
 
 
+def serp_tbs_for_window(window_hours: float) -> str:
+    """Map the configured LEAD_WINDOW_HOURS to Google's `tbs` recency filter."""
+    if window_hours <= 24:
+        return "qdr:d"
+    if window_hours <= 168:
+        return "qdr:w"
+    return "qdr:m"
+
+
 def build_serp_query(site_expr: str, keyword: str) -> str:
     """Build a Google site-scoped query supporting both plain terms and grouped boolean OR expressions."""
     stripped = keyword.strip()

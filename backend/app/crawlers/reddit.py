@@ -23,6 +23,7 @@ from app.crawlers.serp_client import (
     extract_serp_item_date,
     fetch_page_published_at,
     fetch_serpapi_results,
+    serp_tbs_for_window,
     should_advance_serp_page,
 )
 from app.models.enums import Platform
@@ -203,7 +204,7 @@ class RedditCrawler(BaseCrawler):
                     query=query,
                     num_results=page_size,
                     start=start_offset,
-                    tbs="qdr:d",
+                    tbs=serp_tbs_for_window(window_hours),
                     http_client=self._http_client,
                 )
             except Exception as exc:

@@ -43,8 +43,21 @@ _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
 _RSS_CACHE: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
+_LOOP_ARCTIC_SEMS: dict[int, asyncio.Semaphore] = {}
 _CACHE_TTL_SECONDS: float = 300.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
+
+
+def _get_arctic_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    key = id(loop)
+    sem = _LOOP_ARCTIC_SEMS.get(key)
+    if sem is None:
+        if len(_LOOP_ARCTIC_SEMS) > 32:
+            _LOOP_ARCTIC_SEMS.clear()
+        sem = asyncio.Semaphore(2)
+        _LOOP_ARCTIC_SEMS[key] = sem
+    return sem
 
 
 def clear_live_caches() -> None:
@@ -284,7 +297,7 @@ async def fetch_reddit_public_posts(
         mono_now = time.monotonic()
 
         if mono_now >= _ARCTIC_COOLDOWN_UNTIL:
-            sem = asyncio.Semaphore(4)
+            sem = _get_arctic_semaphore()
 
             async def _load_sub(sub: str) -> list[RawPost]:
                 global _ARCTIC_COOLDOWN_UNTIL
@@ -292,11 +305,13 @@ async def fetch_reddit_public_posts(
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
                     return cached[1]
                 rows_collected: list[RawPost] = []
-                max_pages = 4 if owns_client else 1
+                max_pages = 5 if owns_client else 1
+                had_error = False
                 async with sem:
                     before_ts: int | None = None
-                    for _ in range(max_pages):
+                    for page_idx in range(max_pages):
                         if time.monotonic() < _ARCTIC_COOLDOWN_UNTIL:
+                            had_error = True
                             break
                         try:
                             params: dict[str, int | str] = {
@@ -311,14 +326,23 @@ async def fetch_reddit_public_posts(
                                 params=params,
                                 headers=headers,
                             )
+                            if resp.status_code == 422 and owns_client:
+                                await asyncio.sleep(0.55)
+                                resp = await client.get(
+                                    ARCTIC_SHIFT_URL,
+                                    params=params,
+                                    headers=headers,
+                                )
                             if resp.status_code == 429:
                                 _ARCTIC_COOLDOWN_UNTIL = time.monotonic() + 30.0
+                                had_error = True
                                 logger.info(
                                     "Arctic Shift cooldown triggered",
                                     extra={"status": resp.status_code, "subreddit": sub},
                                 )
                                 break
                             if resp.status_code != 200:
+                                had_error = page_idx == 0
                                 break
                             raw_rows = resp.json().get("data", [])
                             if not raw_rows:
@@ -342,13 +366,16 @@ async def fetch_reddit_public_posts(
                             if before_ts is not None and oldest_in_page >= before_ts:
                                 break
                             before_ts = oldest_in_page - 1
+                            if owns_client:
+                                await asyncio.sleep(0.15)
                         except Exception as exc:
+                            had_error = page_idx == 0
                             logger.debug(
                                 "Arctic Shift lookup error",
                                 extra={"subreddit": sub, "kind": "submission", "error": str(exc)},
                             )
                             break
-                if owns_client and time.monotonic() >= _ARCTIC_COOLDOWN_UNTIL:
+                if owns_client and not had_error and time.monotonic() >= _ARCTIC_COOLDOWN_UNTIL:
                     _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), rows_collected)
                 return rows_collected
 

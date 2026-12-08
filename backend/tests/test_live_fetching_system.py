@@ -939,5 +939,16 @@ async def test_serpapi_empty_results_message_and_capped_page_advance() -> None:
     assert len(results) == 10
 
 
+def test_serp_tbs_for_window_scales_cleanly() -> None:
+    from app.crawlers.serp_client import serp_tbs_for_window
+
+    assert serp_tbs_for_window(24) == "qdr:d"
+    assert serp_tbs_for_window(12) == "qdr:d"
+    assert serp_tbs_for_window(168) == "qdr:w"
+    assert serp_tbs_for_window(72) == "qdr:w"
+    assert serp_tbs_for_window(720) == "qdr:m"
+
+
+
 
 

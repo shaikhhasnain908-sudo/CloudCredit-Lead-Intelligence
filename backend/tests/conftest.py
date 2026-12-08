@@ -20,6 +20,7 @@ os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "30"
 os.environ["ADMIN_EMAIL"] = "admin@test.cloudcredit.io"
 os.environ["ADMIN_PASSWORD"] = "TestAdminPass123!"
 os.environ["LLM_PROVIDER"] = "gemini"
+os.environ["LEAD_WINDOW_HOURS"] = "24"
 
 from app.core.config import get_settings
 from app.db.session import get_engine, get_session_factory

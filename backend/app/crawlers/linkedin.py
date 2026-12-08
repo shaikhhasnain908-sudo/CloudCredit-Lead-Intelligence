@@ -31,6 +31,7 @@ from app.crawlers.serp_client import (
     extract_serp_item_date,
     fetch_page_published_at,
     fetch_serpapi_results,
+    serp_tbs_for_window,
     should_advance_serp_page,
 )
 from app.models.enums import Platform
@@ -110,7 +111,7 @@ class LinkedInCrawler(BaseCrawler):
                     query=query,
                     num_results=page_size,
                     start=start_offset,
-                    tbs="qdr:d",
+                    tbs=serp_tbs_for_window(window_hours),
                     http_client=self._http_client,
                 )
             except Exception as exc:
@@ -174,5 +175,22 @@ class LinkedInCrawler(BaseCrawler):
             if not should_advance_serp_page(organic, page_had_recent=page_had_recent, page_size=page_size):
                 break
             start_offset += len(organic)
+
+        if self.public_fallback and len(posts) < limit and self._http_client is None:
+            try:
+                rss_posts = await fetch_linkedin_public_posts(
+                    keyword,
+                    limit=limit - len(posts),
+                    max_age_hours=window_hours,
+                    user_agent=self.user_agent,
+                )
+                for rp in rss_posts:
+                    if rp.url not in seen_urls:
+                        seen_urls.add(rp.url)
+                        posts.append(rp)
+                        if len(posts) >= limit:
+                            break
+            except Exception as exc:
+                logger.debug("LinkedIn public RSS supplement skipped", extra={"error": str(exc)})
 
         return posts

@@ -787,7 +787,7 @@ function LeadsPageInner() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <Button
                 type="button"
                 variant={filters.posted_within_hours === 24 ? "default" : "outline"}
@@ -801,6 +801,20 @@ function LeadsPageInner() {
               >
                 <Clock className="h-4 w-4" aria-hidden="true" />
                 <span>Last 24h</span>
+              </Button>
+              <Button
+                type="button"
+                variant={filters.posted_within_hours === 168 ? "default" : "outline"}
+                aria-pressed={filters.posted_within_hours === 168}
+                onClick={() =>
+                  updateUrlParams({
+                    posted_within_hours: filters.posted_within_hours === 168 ? "" : 168,
+                  })
+                }
+                className="min-h-[44px] flex-1 justify-center gap-1.5 sm:flex-initial"
+              >
+                <Clock className="h-4 w-4" aria-hidden="true" />
+                <span>Last 7d</span>
               </Button>
 
               <Button
@@ -934,6 +948,21 @@ function LeadsPageInner() {
               >
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 Last 24h Only
+              </Button>
+              <Button
+                type="button"
+                variant={filters.posted_within_hours === 168 ? "default" : "outline"}
+                size="sm"
+                aria-pressed={filters.posted_within_hours === 168}
+                onClick={() =>
+                  updateUrlParams({
+                    posted_within_hours: filters.posted_within_hours === 168 ? "" : 168,
+                  })
+                }
+                className="h-8 gap-1.5 text-xs"
+              >
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                Last 7d
               </Button>
 
               <DateRangePicker

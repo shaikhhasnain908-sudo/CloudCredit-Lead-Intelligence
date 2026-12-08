@@ -99,7 +99,9 @@ _ADVICE_OR_OFFER_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
         r"list\s+of\s+(?:free\s+|startup\s+)?(?:cloud\s+)?credits|ways\s+startups\s+can\s+get|"
         r"steps\s+to\s+apply|tutorial\s+(?:on|for)\s+(?:getting|applying)|"
         r"i\s+(?:made|created|launched|built)\s+(?:a|an)\s+(?:free\s+|open[\s-]source\s+)?(?:resource|directory|list|tool|database)|"
-        r"i\s+built\s+(?:a|an)\s+(?:free|open[\s-]source))\b",
+        r"i\s+built\s+(?:a|an)\s+(?:free|open[\s-]source)|"
+        r"if\s+you(?:'re|\s+are)\s+a\s+university\s+student|microsoft\s+offers\s+\$?\d+|official\s+offer\s*:|"
+        r"(?:thanks\s+to\s+aws\s+startups|selected\s+for\s+the\s+aws\s+activate\s+program))\b",
         re.IGNORECASE,
     ),
 )

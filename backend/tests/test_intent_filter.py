@@ -80,6 +80,8 @@ def test_stage1_discards_irrelevant_posts_before_llm() -> None:
         "570+ free credits and software perks for bootstrapped SaaS founders (AWS credits included).",
         "I collected $3.8M worth of AWS credits and startup free perks so you don't have to.",
         "I made a free resource for founders building without funding. Free cloud credits help, I collected 570+ startup programs from AWS and Google Cloud.",
+        "If you're a university student interested in cloud computing, Microsoft offers $100 in Azure credits through Azure for Students. Official offer: https://azure.microsoft.com/free/students",
+        "Thanks to AWS Startups for the AWS Activate program and $25k credits! Days 62 of building in public.",
     ],
 )
 def test_stage1_rejects_advisors_suggestions_guides_and_offers(advisor_or_promo_text: str) -> None:
