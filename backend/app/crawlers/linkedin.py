@@ -91,7 +91,13 @@ class LinkedInCrawler(BaseCrawler):
                 "SERP_API_KEY not configured for LinkedIn public discovery; use manual CSV/JSON import or configure SERP_API_KEY."
             )
 
-        query = f'(site:linkedin.com/posts OR site:linkedin.com/feed/update) "{keyword}"'
+        stripped_kw = keyword.strip()
+        kw_expr = (
+            stripped_kw
+            if stripped_kw.startswith("(") or " OR " in stripped_kw
+            else f'"{stripped_kw}"'
+        )
+        query = f"(site:linkedin.com/posts OR site:linkedin.com/feed/update) {kw_expr}"
         max_pages = max(1, int(getattr(self.settings, "SERP_MAX_PAGES", 5)))
         page_size = min(20, max(10, limit))
         posts: list[RawPost] = []

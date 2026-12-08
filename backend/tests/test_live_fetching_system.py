@@ -620,3 +620,101 @@ def test_check_keys_endpoint_and_keyword_expansion(client: TestClient) -> None:
         assert "reddit" in services and "serpapi" in services
         assert any(s.startswith("llm:") for s in services)
 
+
+async def test_linkedin_snowflake_timestamp_and_serp_grouping_and_reddit_id_hydration() -> None:
+    from app.crawlers.reddit import RedditCrawler
+    from app.crawlers.serp_client import extract_serp_item_date
+    from app.services.keyword_engine import KeywordEngine
+
+    # 1. LinkedIn Snowflake ID timestamp decoding when SERP `date` is missing
+    now = datetime.now(timezone.utc)
+    recent_ms = int((now - timedelta(hours=3)).timestamp() * 1000)
+    snowflake_id = recent_ms << 22
+    li_item = {
+        "link": f"https://www.linkedin.com/posts/founder_aws-credits-activity-{snowflake_id}-abcd",
+        "title": "Founder's Post",
+        "snippet": "Looking for AWS credits.",
+    }
+    parsed_li = extract_serp_item_date(li_item)
+    assert parsed_li is not None
+    assert abs((now - parsed_li).total_seconds() - 10800) < 5
+
+    # 2. Grouped SERP queries conserve quota while retaining custom user keywords
+    grouped = KeywordEngine.group_serp_queries(["AWS credits", "Vertex AI custom tier"])
+    assert len(grouped) == 4
+    assert any("Vertex AI custom tier" in q for q in grouped)
+
+    # 3. SerpAPI Reddit fallback hydrates exact timestamps and full text via Arctic Shift /ids
+    recent_ts = int((now - timedelta(hours=4)).timestamp())
+    old_ts = int((now - timedelta(hours=30)).timestamp())
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "serpapi.com" in url:
+            assert request.url.params.get("tbs") == "qdr:d"
+            return httpx.Response(
+                200,
+                json={
+                    "organic_results": [
+                        {
+                            "link": "https://www.reddit.com/r/startups/comments/abc111/need_aws/",
+                            "title": "Need AWS credits",
+                            "snippet": "Snippet...",
+                        },
+                        {
+                            "link": "https://www.reddit.com/r/startups/comments/old222/old_post/",
+                            "title": "Old AWS credits",
+                            "snippet": "Old...",
+                        },
+                    ]
+                },
+            )
+        if "arctic-shift.photon-reddit.com/api/posts/ids" in url:
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "id": "abc111",
+                            "title": "Need AWS credits urgently",
+                            "selftext": "Our seed SaaS needs AWS Activate credits ASAP.",
+                            "author": "real_founder",
+                            "created_utc": recent_ts,
+                        },
+                        {
+                            "id": "old222",
+                            "title": "Old AWS post",
+                            "selftext": "Too old.",
+                            "author": "old_user",
+                            "created_utc": old_ts,
+                        },
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    cfg = Settings(
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+        DEMO_MODE=False,
+        PUBLIC_LIVE_FALLBACK=True,
+        SERP_API_KEY="serp-test-key",
+        CRAWLER_RATE_LIMIT_DELAY_SECONDS=0.0,
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rd = RedditCrawler(
+            settings=cfg,
+            http_client=client,
+            public_fallback=True,
+            rate_limit_delay=0.0,
+            backoff_base_seconds=0.0,
+        )
+        posts = await rd._search_reddit_via_serpapi("AWS credits", window_hours=24, limit=10)
+
+    assert len(posts) == 1
+    assert posts[0].author_handle == "u/real_founder"
+    assert "AWS Activate credits ASAP" in posts[0].text
+    assert posts[0].metadata.get("kind") == "submission"
+
+

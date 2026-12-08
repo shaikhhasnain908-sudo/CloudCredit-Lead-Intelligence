@@ -308,3 +308,29 @@ class KeywordEngine:
                 seen.add(key)
                 ordered.append(cleaned)
         return ordered
+
+    @staticmethod
+    def group_serp_queries(base_terms: Sequence[str]) -> list[str]:
+        """Bundle active keywords into high-yield boolean OR queries to conserve SerpAPI quota."""
+        default_terms_lower = {term.lower() for term, _ in DEFAULT_SEED_KEYWORDS} | {
+            t.lower() for t in EXTRA_QUERY_VARIATIONS
+        }
+        custom_terms: list[str] = []
+        seen_custom: set[str] = set()
+        for term in base_terms:
+            cleaned = term.strip()
+            low = cleaned.lower()
+            if cleaned and low not in default_terms_lower and low not in seen_custom:
+                seen_custom.add(low)
+                custom_terms.append(cleaned)
+
+        grouped: list[str] = [
+            '("AWS credits" OR "AWS startup credits" OR "AWS Activate" OR "need AWS credits" OR "AWS credits rejected")',
+            '("Google Cloud credits" OR "GCP credits" OR "Azure credits" OR "Founders Hub" OR "Microsoft for Startups")',
+            '("looking for" OR "need" OR "anyone know" OR "seeking" OR "rejected") ("AWS credits" OR "Azure credits" OR "GCP credits" OR "cloud credits" OR "AWS Activate")',
+        ]
+        # Append any user-created custom keywords (in chunks of 4) so custom terms always run too
+        for i in range(0, len(custom_terms), 4):
+            chunk = custom_terms[i : i + 4]
+            grouped.append("(" + " OR ".join(f'"{t}"' for t in chunk) + ")")
+        return grouped

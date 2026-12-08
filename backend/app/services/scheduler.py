@@ -465,11 +465,16 @@ class CrawlerScheduler:
             collected: list[RawPost] = []
             seen_urls: set[str] = set()
             ordered_keywords = sorted(active_keywords, key=lambda kw: kw.id, reverse=True)
-            search_terms = (
-                KeywordEngine.expand_search_queries([kw.term for kw in ordered_keywords])
-                if effective_mode == "live"
-                else [kw.term for kw in ordered_keywords]
+            uses_serp = effective_mode == "live" and (
+                platform in {Platform.LINKEDIN, Platform.QUORA}
+                or (platform == Platform.REDDIT and not crawler.is_configured() and bool(cfg.SERP_API_KEY and cfg.SERP_API_KEY.strip()))
             )
+            if effective_mode != "live":
+                search_terms = [kw.term for kw in ordered_keywords]
+            elif uses_serp and bool(cfg.SERP_API_KEY and cfg.SERP_API_KEY.strip()):
+                search_terms = KeywordEngine.group_serp_queries([kw.term for kw in ordered_keywords])
+            else:
+                search_terms = KeywordEngine.expand_search_queries([kw.term for kw in ordered_keywords])
             per_kw_limit = (
                 max(10, min(max_posts, int(cfg.REDDIT_MAX_POSTS_PER_KEYWORD)))
                 if platform == Platform.REDDIT

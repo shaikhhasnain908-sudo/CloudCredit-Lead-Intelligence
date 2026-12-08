@@ -61,16 +61,40 @@ def parse_relative_or_iso_date(raw_date: str | None) -> datetime | None:
     return None
 
 
+_LINKEDIN_ACTIVITY_RE = re.compile(r"(?:activity|ugcPost)[-:](\d{18,20})")
+
+
+def extract_linkedin_activity_timestamp(url: str | None) -> datetime | None:
+    """Decode LinkedIn post creation UTC timestamp from 64-bit Snowflake activity/ugcPost ID."""
+    if not url:
+        return None
+    match = _LINKEDIN_ACTIVITY_RE.search(url)
+    if not match:
+        return None
+    try:
+        snowflake_id = int(match.group(1))
+        ts_seconds = (snowflake_id >> 22) / 1000.0
+        dt = datetime.fromtimestamp(ts_seconds, tz=timezone.utc)
+        now = datetime.now(timezone.utc)
+        if datetime(2020, 1, 1, tzinfo=timezone.utc) <= dt <= now + timedelta(minutes=15):
+            return dt
+    except (ValueError, OSError, OverflowError):
+        return None
+    return None
+
+
 def extract_serp_item_date(item: dict[str, Any]) -> datetime | None:
-    """Parse SERP item date from `date` metadata or snippet prefix (e.g. '4 hours ago — ...')."""
+    """Parse SERP item date from `date`, snippet prefix, or LinkedIn Snowflake post URL ID."""
     parsed = parse_relative_or_iso_date(str(item.get("date") or ""))
     if parsed is not None:
         return parsed
     snippet = str(item.get("snippet") or "").strip()
     prefix = re.match(r"^(\d+\s+(?:second|sec|minute|min|hour|hr|day|week)s?\s+ago|just now|yesterday)\b", snippet, re.IGNORECASE)
     if prefix:
-        return parse_relative_or_iso_date(prefix.group(1))
-    return None
+        parsed_snip = parse_relative_or_iso_date(prefix.group(1))
+        if parsed_snip is not None:
+            return parsed_snip
+    return extract_linkedin_activity_timestamp(str(item.get("link") or ""))
 
 
 _PUBLISHED_META_RE = re.compile(
@@ -146,7 +170,7 @@ async def fetch_serpapi_results(
             response.raise_for_status()
             payload = response.json()
         else:
-            async with httpx.AsyncClient(timeout=20.0) as client:
+            async with httpx.AsyncClient(timeout=35.0) as client:
                 response = await client.get(SERPAPI_ENDPOINT, params=params, headers=headers)
                 response.raise_for_status()
                 payload = response.json()
