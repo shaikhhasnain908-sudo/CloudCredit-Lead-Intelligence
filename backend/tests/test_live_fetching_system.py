@@ -880,4 +880,64 @@ async def test_check_keys_reports_reddit_active_mode() -> None:
     assert res_none["active_mode"] == "unconfigured"
 
 
+async def test_serpapi_empty_results_message_and_capped_page_advance() -> None:
+    from app.crawlers.reddit import RedditCrawler
+
+    seen_starts: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "serpapi.com" in url:
+            start = request.url.params.get("start")
+            seen_starts.append(start)
+            if start is None:
+                # Google often caps num=20 at 10 results; pagination should still advance to start=10
+                return httpx.Response(
+                    200,
+                    json={
+                        "organic_results": [
+                            {
+                                "link": f"https://www.reddit.com/r/aws/comments/cap{i:03d}/need_aws/",
+                                "title": f"Need AWS credits {i}",
+                                "snippet": "Looking for AWS Activate startup credits.",
+                                "date": "2 hours ago",
+                            }
+                            for i in range(10)
+                        ]
+                    },
+                )
+            # Subsequent page returns SerpAPI's normal empty-results payload instead of organic_results
+            return httpx.Response(
+                200,
+                json={"error": "Google hasn't returned any results for this query."},
+            )
+        if "arctic-shift.photon-reddit.com/api/posts/ids" in url:
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(404)
+
+    cfg = Settings(
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+        DEMO_MODE=False,
+        PUBLIC_LIVE_FALLBACK=False,
+        SERP_API_KEY="serp-test-key",
+        SERP_MAX_PAGES=3,
+        CRAWLER_RATE_LIMIT_DELAY_SECONDS=0.0,
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rd = RedditCrawler(
+            settings=cfg,
+            http_client=client,
+            public_fallback=False,
+            rate_limit_delay=0.0,
+            backoff_base_seconds=0.0,
+        )
+        results = await rd.search("AWS credits", limit=50)
+
+    assert seen_starts == [None, "10"]
+    assert len(results) == 10
+
+
+
 

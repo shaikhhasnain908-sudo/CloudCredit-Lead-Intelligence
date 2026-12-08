@@ -27,9 +27,11 @@ from app.crawlers.base import (
 )
 from app.crawlers.live_public import fetch_linkedin_public_posts
 from app.crawlers.serp_client import (
+    build_serp_query,
     extract_serp_item_date,
     fetch_page_published_at,
     fetch_serpapi_results,
+    should_advance_serp_page,
 )
 from app.models.enums import Platform
 
@@ -91,22 +93,16 @@ class LinkedInCrawler(BaseCrawler):
                 "SERP_API_KEY not configured for LinkedIn public discovery; use manual CSV/JSON import or configure SERP_API_KEY."
             )
 
-        stripped_kw = keyword.strip()
-        kw_expr = (
-            stripped_kw
-            if stripped_kw.startswith("(") or " OR " in stripped_kw
-            else f'"{stripped_kw}"'
-        )
-        query = f"(site:linkedin.com/posts OR site:linkedin.com/feed/update) {kw_expr}"
+        query = build_serp_query("(site:linkedin.com/posts OR site:linkedin.com/feed/update)", keyword)
         max_pages = max(1, int(getattr(self.settings, "SERP_MAX_PAGES", 5)))
         page_size = min(20, max(10, limit))
         posts: list[RawPost] = []
         seen_urls: set[str] = set()
+        start_offset = 0
 
         for page_idx in range(max_pages):
             if len(posts) >= limit:
                 break
-            start_offset = page_idx * page_size
             try:
                 organic = await fetch_serpapi_results(
                     self,
@@ -118,6 +114,12 @@ class LinkedInCrawler(BaseCrawler):
                     http_client=self._http_client,
                 )
             except Exception as exc:
+                if page_idx > 0 and posts:
+                    logger.warning(
+                        "SerpAPI LinkedIn pagination error on later page; keeping collected posts",
+                        extra={"start": start_offset, "error": str(exc)},
+                    )
+                    break
                 if self.public_fallback and page_idx == 0:
                     logger.warning("SerpAPI LinkedIn search failed; falling back to Google News RSS", extra={"error": str(exc)})
                     return await fetch_linkedin_public_posts(
@@ -169,7 +171,8 @@ class LinkedInCrawler(BaseCrawler):
                 if len(posts) >= limit:
                     break
 
-            if len(organic) < page_size or not page_had_recent:
+            if not should_advance_serp_page(organic, page_had_recent=page_had_recent, page_size=page_size):
                 break
+            start_offset += len(organic)
 
         return posts

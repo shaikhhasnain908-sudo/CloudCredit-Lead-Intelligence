@@ -1,5 +1,6 @@
 """Shared SerpAPI search helper used by public-web crawlers (LinkedIn and Quora)."""
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 import re
 from typing import Any
@@ -136,6 +137,37 @@ async def fetch_page_published_at(
     return None
 
 
+def build_serp_query(site_expr: str, keyword: str) -> str:
+    """Build a Google site-scoped query supporting both plain terms and grouped boolean OR expressions."""
+    stripped = keyword.strip()
+    kw_expr = stripped if stripped.startswith("(") or " OR " in stripped else f'"{stripped}"'
+    return f"{site_expr} {kw_expr}".strip()
+
+
+def should_advance_serp_page(
+    organic: Sequence[dict[str, Any]],
+    *,
+    page_had_recent: bool,
+    page_size: int,
+) -> bool:
+    """Return True when SerpAPI returned enough recent results to warrant fetching the next page."""
+    if not organic or not page_had_recent:
+        return False
+    # Google often caps num=20 to 10 results/page; advance when >=8 items came back so page 2 is never skipped,
+    # while still stopping immediately on small (<8) single-page result sets to conserve quota.
+    return len(organic) >= min(8, page_size)
+
+
+def _is_serpapi_empty_results_error(err_msg: str) -> bool:
+    lowered = err_msg.lower()
+    return (
+        "hasn't returned any results" in lowered
+        or "has not returned any results" in lowered
+        or "did not match any documents" in lowered
+        or "no results found" in lowered
+    )
+
+
 async def fetch_serpapi_results(
     crawler: BaseCrawler,
     *,
@@ -175,7 +207,10 @@ async def fetch_serpapi_results(
                 response.raise_for_status()
                 payload = response.json()
         if isinstance(payload, dict) and payload.get("error"):
-            raise RuntimeError(f"SerpAPI error: {payload['error']}")
+            err_msg = str(payload["error"])
+            if _is_serpapi_empty_results_error(err_msg):
+                return []
+            raise RuntimeError(f"SerpAPI error: {err_msg}")
         return list(payload.get("organic_results") or [])
 
     return await crawler._execute_with_backoff(f"serpapi_search:{query[:60]}:{start}", _do_request)
