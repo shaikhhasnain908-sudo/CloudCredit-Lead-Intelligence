@@ -43,7 +43,7 @@ _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
 _RSS_CACHE: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
-_CACHE_TTL_SECONDS: float = 30.0
+_CACHE_TTL_SECONDS: float = 60.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
 
 
@@ -177,16 +177,26 @@ def _is_within_last_hours(dt: datetime | None, max_age_hours: float = MAX_LIVE_P
 
 
 def _matches_live_keyword(text: str, keyword: str) -> bool:
-    """Check whether a live <24h post mentions the target keyword or high-signal cloud/credit tokens."""
+    """Check whether a live <24h post genuinely relates to cloud credits/grants/support requests."""
     lowered = text.lower()
     cleaned_kw = keyword.strip().lower()
     if cleaned_kw and cleaned_kw in lowered:
         return True
-    tokens = [t for t in re.findall(r"[a-z0-9]+", cleaned_kw) if len(t) >= 3 and t not in {"for", "and", "the", "program", "support"}]
-    if tokens and sum(1 for tok in tokens if tok in lowered) >= min(2, len(tokens)):
+    tokens = [
+        t
+        for t in re.findall(r"[a-z0-9]+", cleaned_kw)
+        if len(t) >= 3 and t not in {"for", "and", "the", "program", "support", "startup", "startups", "free", "cloud", "how", "get", "need", "looking"}
+    ]
+    if len(tokens) >= 2 and all(tok in lowered for tok in tokens):
         return True
-    has_cloud = any(c in lowered for c in ("aws", "amazon web services", "gcp", "google cloud", "azure", "microsoft", "cloud", "ec2", "bedrock", "vertex"))
-    has_signal = any(s in lowered for s in ("credit", "credits", "activate", "founders hub", "startup", "free tier", "free-tier", "quota", "billing", "accelerator", "grant", "spend limit"))
+    has_cloud = any(
+        c in lowered
+        for c in ("aws", "amazon web services", "gcp", "google cloud", "azure", "microsoft", "cloud", "ec2", "bedrock", "vertex")
+    )
+    has_signal = any(
+        s in lowered
+        for s in ("credit", "credits", "activate", "founders hub", "free tier", "free-tier", "quota", "cloud bill", "aws bill", "gcp bill", "azure bill", "free cloud")
+    )
     return has_cloud and has_signal
 
 
@@ -212,6 +222,16 @@ def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
         "EntrepreneurRideAlong",
         "selfhosted",
         "cloudcomputing",
+        "Startup_Ideas",
+        "buildinpublic",
+        "LLMDevs",
+        "datascience",
+        "kubernetes",
+        "sysadmin",
+        "solopreneur",
+        "softwareengineering",
+        "nextjs",
+        "artificial",
         "programming",
         "cscareerquestions",
         "learnprogramming",
@@ -255,7 +275,7 @@ async def fetch_reddit_public_posts(
         mono_now = time.monotonic()
 
         if mono_now >= _ARCTIC_COOLDOWN_UNTIL:
-            sem = asyncio.Semaphore(2)
+            sem = asyncio.Semaphore(4)
 
             async def _load_sub(sub: str) -> list[RawPost]:
                 global _ARCTIC_COOLDOWN_UNTIL
@@ -263,7 +283,7 @@ async def fetch_reddit_public_posts(
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
                     return cached[1]
                 rows_collected: list[RawPost] = []
-                max_pages = 2 if owns_client else 1
+                max_pages = 8 if owns_client else 1
                 async with sem:
                     before_ts: int | None = None
                     for _ in range(max_pages):
@@ -608,6 +628,8 @@ async def fetch_quora_public_posts(
             text = clean_title or clean_desc
         if not text or link in seen_urls or is_profile_or_non_post(link, text):
             continue
+        if owns and not _matches_live_keyword(text, keyword):
+            continue
 
         seen_urls.add(link)
         posts.append(
@@ -711,6 +733,8 @@ async def fetch_linkedin_public_posts(
         else:
             text = clean_title or clean_desc
         if not text or link in seen_urls or is_profile_or_non_post(link, text):
+            continue
+        if owns and not _matches_live_keyword(text, keyword):
             continue
         if owns and not _matches_live_keyword(text, keyword):
             continue
