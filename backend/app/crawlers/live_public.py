@@ -43,7 +43,7 @@ _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
 _RSS_CACHE: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
-_CACHE_TTL_SECONDS: float = 60.0
+_CACHE_TTL_SECONDS: float = 120.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
 
 
@@ -283,7 +283,7 @@ async def fetch_reddit_public_posts(
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
                     return cached[1]
                 rows_collected: list[RawPost] = []
-                max_pages = 8 if owns_client else 1
+                max_pages = 4 if owns_client else 1
                 async with sem:
                     before_ts: int | None = None
                     for _ in range(max_pages):
