@@ -79,6 +79,7 @@ def test_stage1_discards_irrelevant_posts_before_llm() -> None:
         "Excited to share we just received $100k in AWS credits for our startup!",
         "570+ free credits and software perks for bootstrapped SaaS founders (AWS credits included).",
         "I collected $3.8M worth of AWS credits and startup free perks so you don't have to.",
+        "I made a free resource for founders building without funding. Free cloud credits help, I collected 570+ startup programs from AWS and Google Cloud.",
     ],
 )
 def test_stage1_rejects_advisors_suggestions_guides_and_offers(advisor_or_promo_text: str) -> None:

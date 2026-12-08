@@ -24,7 +24,7 @@ from app.models.crawler_settings import CrawlerSettings
 from app.models.enums import CrawlerRunStatus, Platform
 from app.services.ai_extractor import AILeadExtractor
 from app.services.dedupe import normalize_source_url
-from app.services.intent_filter import is_profile_or_non_post
+from app.services.intent_filter import IntentFilter, is_profile_or_non_post
 from app.services.keyword_engine import KeywordEngine
 from app.services.llm_provider import MockLLMAdapter
 from app.services.pipeline import process_raw_posts
@@ -42,7 +42,12 @@ def purge_non_live_leads(db: Session, *, max_age_hours: float = 24.0) -> int:
     for lead in list(db.scalars(select(Lead)).all()):
         dt = lead.date_posted
         aware_dt = (dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)) if dt is not None else None
-        if is_profile_or_non_post(lead.source_url, lead.post_text) or aware_dt is None or aware_dt < cutoff:
+        if (
+            is_profile_or_non_post(lead.source_url, lead.post_text)
+            or IntentFilter.is_advice_or_offer(lead.post_text)
+            or aware_dt is None
+            or aware_dt < cutoff
+        ):
             db.delete(lead)
             deleted += 1
     if deleted:

@@ -94,10 +94,11 @@ _ADVICE_OR_OFFER_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
     ),
     re.compile(
         r"\b(?:\d+\+?\s+free\s+credits|software\s+perks\s+for|so\s+you\s+don'?t\s+have\s+to|"
-        r"i\s+(?:collected|compiled|curated)\s+\$?\d|what\s+it\s+is,\s+what\s+it'?s|"
+        r"i\s+(?:collected|compiled|curated|gathered)\s+\$?\d+(?:[.,]\d+)?[kKmMbB]?\+?|what\s+it\s+is,\s+what\s+it'?s|"
         r"what\s+to\s+know\s+before\s+you\s+try|i'?d\s+(?:actually\s+)?recommend\s+to\s+people|"
         r"list\s+of\s+(?:free\s+|startup\s+)?(?:cloud\s+)?credits|ways\s+startups\s+can\s+get|"
         r"steps\s+to\s+apply|tutorial\s+(?:on|for)\s+(?:getting|applying)|"
+        r"i\s+(?:made|created|launched|built)\s+(?:a|an)\s+(?:free\s+|open[\s-]source\s+)?(?:resource|directory|list|tool|database)|"
         r"i\s+built\s+(?:a|an)\s+(?:free|open[\s-]source))\b",
         re.IGNORECASE,
     ),
@@ -163,10 +164,17 @@ class IntentFilter:
             matched_patterns=matched_patterns,
         )
 
+    @staticmethod
+    def is_advice_or_offer(text: str | None) -> bool:
+        """Return True if text advises, promotes, offers, or shares a resource rather than seeking credits."""
+        if not text:
+            return False
+        return any(p.search(text) for p in (*_SPAM_EXCLUSIONS, *_ADVICE_OR_OFFER_EXCLUSIONS))
+
     def has_candidate_intent(self, text: str, active_keywords: Sequence[Keyword | str] = ()) -> bool:
         """Convenience boolean check for Stage 1 rule-based intent."""
         if not active_keywords:
-            if any(p.search(text) for p in (*_SPAM_EXCLUSIONS, *_ADVICE_OR_OFFER_EXCLUSIONS)):
+            if self.is_advice_or_offer(text):
                 return False
             return bool(self.match_intent_patterns(text))
         return self.evaluate_stage1(text, active_keywords).passed
