@@ -465,13 +465,14 @@ class CrawlerScheduler:
             collected: list[RawPost] = []
             seen_urls: set[str] = set()
             ordered_keywords = sorted(active_keywords, key=lambda kw: kw.id, reverse=True)
-            uses_serp = effective_mode == "live" and (
-                platform in {Platform.LINKEDIN, Platform.QUORA}
-                or (platform == Platform.REDDIT and not crawler.is_configured() and bool(cfg.SERP_API_KEY and cfg.SERP_API_KEY.strip()))
+            uses_serp = (
+                effective_mode == "live"
+                and bool(cfg.SERP_API_KEY and cfg.SERP_API_KEY.strip())
+                and platform in {Platform.LINKEDIN, Platform.QUORA, Platform.REDDIT}
             )
             if effective_mode != "live":
                 search_terms = [kw.term for kw in ordered_keywords]
-            elif uses_serp and bool(cfg.SERP_API_KEY and cfg.SERP_API_KEY.strip()):
+            elif uses_serp:
                 search_terms = KeywordEngine.group_serp_queries([kw.term for kw in ordered_keywords])
             else:
                 search_terms = KeywordEngine.expand_search_queries([kw.term for kw in ordered_keywords])

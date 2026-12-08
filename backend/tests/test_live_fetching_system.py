@@ -278,7 +278,12 @@ def test_settings_fetch_mode_toggle_and_sse_stream_and_async_run(
     assert body["effective_fetch_mode"] == "live"
     assert body["demo_mode"] is False
     assert body["platform_status"]["REDDIT"]["mode"] == "live"
-    assert body["platform_status"]["REDDIT"]["source_engine"] in {"praw", "arctic_shift_pullpush"}
+    assert body["platform_status"]["REDDIT"]["source_engine"] in {
+        "serpapi_primary",
+        "serpapi_primary+praw",
+        "praw",
+        "arctic_shift_pullpush",
+    }
     assert body["platform_status"]["QUORA"]["mode"] == "live"
     assert body["platform_status"]["LINKEDIN"]["mode"] == "live"
 
@@ -716,5 +721,163 @@ async def test_linkedin_snowflake_timestamp_and_serp_grouping_and_reddit_id_hydr
     assert posts[0].author_handle == "u/real_founder"
     assert "AWS Activate credits ASAP" in posts[0].text
     assert posts[0].metadata.get("kind") == "submission"
+
+
+async def test_reddit_serpapi_primary_pagination_posts_only_and_24h_cutoff() -> None:
+    from app.crawlers.reddit import RedditCrawler
+
+    seen_starts: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "serpapi.com" in url:
+            seen_starts.append(request.url.params.get("start"))
+            assert request.url.params.get("tbs") == "qdr:d"
+            assert "site:reddit.com" in request.url.params.get("q", "")
+            start = int(request.url.params.get("start") or "0")
+            if start == 0:
+                return httpx.Response(
+                    200,
+                    json={
+                        "organic_results": [
+                            {
+                                "link": f"https://www.reddit.com/r/startups/comments/p{i:03d}/need_aws_credits/",
+                                "title": f"Need AWS credits {i}",
+                                "snippet": "Looking for AWS Activate startup credits.",
+                                "date": "3 hours ago",
+                            }
+                            for i in range(20)
+                        ]
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "organic_results": [
+                        {
+                            "link": "https://www.reddit.com/r/aws/comments/keep99/need_aws_credits/",
+                            "title": "Need AWS credits urgently",
+                            "snippet": "Startup running out of AWS credits.",
+                            "date": "5 hours ago",
+                        },
+                        {
+                            "link": "https://www.reddit.com/r/aws/",
+                            "title": "r/aws subreddit listing page",
+                            "snippet": "Should be dropped: not /r/*/comments/*",
+                            "date": "2 hours ago",
+                        },
+                        {
+                            "link": "https://www.reddit.com/r/aws/comments/keep99/need_aws_credits/c9xyz12/",
+                            "title": "Comment permalink",
+                            "snippet": "Should be dropped: comment reply, not submission",
+                            "date": "2 hours ago",
+                        },
+                        {
+                            "link": "https://www.reddit.com/r/aws/comments/old25/old_post/",
+                            "title": "Old 25h post",
+                            "snippet": "Should be dropped by 24h cutoff",
+                            "date": "25 hours ago",
+                        },
+                        {
+                            "link": "https://www.reddit.com/r/aws/comments/nodate/undated/",
+                            "title": "Undated post",
+                            "snippet": "No date metadata anywhere",
+                        },
+                    ]
+                },
+            )
+        if "arctic-shift.photon-reddit.com/api/posts/ids" in url:
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(404)
+
+    cfg = Settings(
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+        DEMO_MODE=False,
+        PUBLIC_LIVE_FALLBACK=False,
+        SERP_API_KEY="serp-test-key",
+        REDDIT_CLIENT_ID=None,
+        REDDIT_CLIENT_SECRET=None,
+        SERP_MAX_PAGES=3,
+        CRAWLER_RATE_LIMIT_DELAY_SECONDS=0.0,
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        rd = RedditCrawler(
+            settings=cfg,
+            http_client=client,
+            public_fallback=False,
+            rate_limit_delay=0.0,
+            backoff_base_seconds=0.0,
+        )
+        assert rd.is_configured() is True
+        results = await rd.search("AWS credits", limit=25)
+
+    assert seen_starts == [None, "20"]
+    assert len(results) == 21
+    urls = {r.url for r in results}
+    assert "https://www.reddit.com/r/aws/comments/keep99/need_aws_credits/" in urls
+    assert "https://www.reddit.com/r/aws/" not in urls
+    assert "https://www.reddit.com/r/aws/comments/keep99/need_aws_credits/c9xyz12/" not in urls
+    assert "https://www.reddit.com/r/aws/comments/old25/old_post/" not in urls
+    assert "https://www.reddit.com/r/aws/comments/nodate/undated/" not in urls
+
+
+async def test_check_keys_reports_reddit_active_mode() -> None:
+    from app.services.key_checker import check_reddit_credentials
+
+    def _mock_client(praw_status: int) -> httpx.AsyncClient:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if "reddit.com/api/v1/access_token" in str(request.url):
+                if praw_status == 200:
+                    return httpx.Response(200, json={"access_token": "tok"})
+                return httpx.Response(praw_status, text="unauthorized")
+            return httpx.Response(404)
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    base_kwargs = dict(
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+        DEMO_MODE=False,
+    )
+
+    async with _mock_client(401) as c1:
+        res_serp_only = await check_reddit_credentials(
+            Settings(**base_kwargs, SERP_API_KEY="serp-ok"),
+            c1,
+            serp_result={"service": "serpapi", "status": "PASS"},
+        )
+    assert res_serp_only["status"] == "PASS"
+    assert res_serp_only["active_mode"] == "serpapi_primary"
+
+    async with _mock_client(200) as c2:
+        res_both = await check_reddit_credentials(
+            Settings(**base_kwargs, SERP_API_KEY="serp-ok", REDDIT_CLIENT_ID="id", REDDIT_CLIENT_SECRET="sec"),
+            c2,
+            serp_result={"service": "serpapi", "status": "PASS"},
+        )
+    assert res_both["status"] == "PASS"
+    assert res_both["active_mode"] == "serpapi_primary+praw_oauth"
+
+    async with _mock_client(200) as c3:
+        res_praw_only = await check_reddit_credentials(
+            Settings(**base_kwargs, REDDIT_CLIENT_ID="id", REDDIT_CLIENT_SECRET="sec"),
+            c3,
+            serp_result={"service": "serpapi", "status": "FAIL"},
+        )
+    assert res_praw_only["status"] == "PASS"
+    assert res_praw_only["active_mode"] == "praw_oauth"
+
+    async with _mock_client(401) as c4:
+        res_none = await check_reddit_credentials(
+            Settings(**base_kwargs, PUBLIC_LIVE_FALLBACK=False),
+            c4,
+            serp_result={"service": "serpapi", "status": "FAIL"},
+        )
+    assert res_none["status"] == "FAIL"
+    assert res_none["active_mode"] == "unconfigured"
+
 
 

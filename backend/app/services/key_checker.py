@@ -21,18 +21,13 @@ def _classify_http_status(status: int, body_text: str) -> str:
     return f"provider error (HTTP {status}): {body_text[:140]}"
 
 
-async def check_reddit_credentials(cfg: Settings, client: httpx.AsyncClient) -> dict[str, Any]:
+async def _probe_praw_oauth(cfg: Settings, client: httpx.AsyncClient) -> tuple[bool, str]:
     cid = (cfg.REDDIT_CLIENT_ID or "").strip()
     csec = (cfg.REDDIT_CLIENT_SECRET or "").strip()
     ua = (cfg.REDDIT_USER_AGENT or "CloudCreditLeadIntelligence/0.1").strip()
     if not cid or not csec:
         missing = [name for name, val in (("REDDIT_CLIENT_ID", cid), ("REDDIT_CLIENT_SECRET", csec)) if not val]
-        return {
-            "service": "reddit",
-            "status": "FAIL",
-            "reason": f"missing env: {', '.join(missing)}",
-            "detail": "Set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET from https://www.reddit.com/prefs/apps",
-        }
+        return False, f"optional PRAW unset ({', '.join(missing)})"
     auth_raw = base64.b64encode(f"{cid}:{csec}".encode("utf-8")).decode("ascii")
     try:
         resp = await client.post(
@@ -44,25 +39,59 @@ async def check_reddit_credentials(cfg: Settings, client: httpx.AsyncClient) -> 
             data={"grant_type": "client_credentials"},
         )
         if resp.status_code == 200 and resp.json().get("access_token"):
-            return {
-                "service": "reddit",
-                "status": "PASS",
-                "reason": "OAuth token issued cleanly",
-                "detail": f"User-Agent: {ua}",
-            }
-        return {
-            "service": "reddit",
-            "status": "FAIL",
-            "reason": _classify_http_status(resp.status_code, resp.text),
-            "detail": "Reddit OAuth client_credentials authentication failed.",
-        }
+            return True, f"PRAW OAuth token valid (User-Agent: {ua})"
+        return False, f"PRAW OAuth failed ({_classify_http_status(resp.status_code, resp.text)})"
     except Exception as exc:
+        return False, f"PRAW OAuth network error: {exc}"
+
+
+async def check_reddit_credentials(
+    cfg: Settings,
+    client: httpx.AsyncClient,
+    *,
+    serp_result: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    serp_ok = serp_result is not None and serp_result.get("status") == "PASS"
+    praw_ok, praw_note = await _probe_praw_oauth(cfg, client)
+    public_suffix = " + public Arctic Shift fallback" if cfg.PUBLIC_LIVE_FALLBACK else ""
+
+    if serp_ok and praw_ok:
+        mode = "serpapi_primary+praw_oauth"
         return {
             "service": "reddit",
-            "status": "FAIL",
-            "reason": f"network error: {exc}",
-            "detail": "Could not reach https://www.reddit.com/api/v1/access_token",
+            "status": "PASS",
+            "active_mode": mode,
+            "reason": f"Active Reddit mode: {mode}{public_suffix}",
+            "detail": f"SerpAPI primary (`site:reddit.com`, `tbs=qdr:d`, posts-only) + {praw_note}.",
         }
+    if serp_ok:
+        mode = "serpapi_primary"
+        return {
+            "service": "reddit",
+            "status": "PASS",
+            "active_mode": mode,
+            "reason": f"Active Reddit mode: {mode}{public_suffix}",
+            "detail": f"SerpAPI primary (`site:reddit.com`, `tbs=qdr:d`, posts-only); {praw_note}.",
+        }
+    if praw_ok:
+        mode = "praw_oauth"
+        return {
+            "service": "reddit",
+            "status": "PASS",
+            "active_mode": mode,
+            "reason": f"Active Reddit mode: {mode}{public_suffix}",
+            "detail": f"SerpAPI inactive; falling back to {praw_note}.",
+        }
+    mode = "public_fallback_only" if cfg.PUBLIC_LIVE_FALLBACK else "unconfigured"
+    return {
+        "service": "reddit",
+        "status": "FAIL",
+        "active_mode": mode,
+        "reason": (
+            f"Active Reddit mode: {mode} — SERP_API_KEY missing/invalid and {praw_note}"
+        ),
+        "detail": "Set SERP_API_KEY (primary Reddit source) or optional valid REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET.",
+    }
 
 
 async def check_serpapi_credentials(cfg: Settings, client: httpx.AsyncClient) -> dict[str, Any]:
@@ -189,10 +218,9 @@ async def run_all_key_checks(settings: Settings | None = None) -> dict[str, Any]
 async def _gather_checks(cfg: Settings, client: httpx.AsyncClient) -> list[dict[str, Any]]:
     import asyncio
 
-    return list(
-        await asyncio.gather(
-            check_reddit_credentials(cfg, client),
-            check_serpapi_credentials(cfg, client),
-            check_llm_credentials(cfg, client),
-        )
+    serp_res, llm_res = await asyncio.gather(
+        check_serpapi_credentials(cfg, client),
+        check_llm_credentials(cfg, client),
     )
+    reddit_res = await check_reddit_credentials(cfg, client, serp_result=serp_res)
+    return [reddit_res, serp_res, llm_res]

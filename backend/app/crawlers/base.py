@@ -79,7 +79,9 @@ def is_valid_post_url_for_platform(platform: Platform, url: str | None) -> bool:
     if platform == Platform.REDDIT:
         if "reddit.com" not in lower:
             return False
-        return "/comments/" in lower or "/r/" in lower
+        # Strictly require Reddit post URLs matching reddit.com/r/<subreddit>/comments/<post_id>
+        # (_NON_POST_URL_RE above already rejects comment reply permalinks and user pages).
+        return bool(re.search(r"reddit\.com/r/[^/]+/comments/[a-z0-9]+", lower))
     return True
 
 

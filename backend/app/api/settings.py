@@ -113,16 +113,32 @@ def _build_platform_status(settings_row: CrawlerSettings) -> dict[str, PlatformC
             ),
         ),
         "REDDIT": PlatformCapability(
-            configured=has_reddit or use_public_fallback,
-            mode="live" if (has_reddit or use_public_fallback) else "limited",
-            source_engine="praw" if has_reddit else ("arctic_shift_pullpush" if use_public_fallback else "none"),
-            hint=(
-                "Official Reddit API (PRAW) credentials configured."
-                if has_reddit
+            configured=has_serp or has_reddit or use_public_fallback,
+            mode="live" if (has_serp or has_reddit or use_public_fallback) else "limited",
+            source_engine=(
+                "serpapi_primary+praw"
+                if (has_serp and has_reddit)
                 else (
-                    "Live Public Arctic Shift + PullPush Reddit JSON search active (zero-key)."
-                    if use_public_fallback
-                    else "REDDIT_CLIENT_ID / SECRET missing — live Reddit crawl will be skipped."
+                    "serpapi_primary"
+                    if has_serp
+                    else ("praw" if has_reddit else ("arctic_shift_pullpush" if use_public_fallback else "none"))
+                )
+            ),
+            hint=(
+                "SerpAPI primary Reddit discovery (site:reddit.com, tbs=qdr:d, posts-only) + optional PRAW configured."
+                if (has_serp and has_reddit)
+                else (
+                    "SerpAPI primary Reddit discovery active (site:reddit.com, tbs=qdr:d, posts-only)."
+                    if has_serp
+                    else (
+                        "Optional Reddit PRAW credentials configured (SerpAPI unset)."
+                        if has_reddit
+                        else (
+                            "Zero-key Arctic Shift Reddit search active; configure SERP_API_KEY for site-wide <24h discovery."
+                            if use_public_fallback
+                            else "SERP_API_KEY (primary) and REDDIT_CLIENT_ID/SECRET missing — live Reddit crawl will be skipped."
+                        )
+                    )
                 )
             ),
         ),
@@ -372,18 +388,34 @@ async def get_connectors_health(
             category="crawler",
             status=(
                 "working"
-                if (has_reddit or (use_public_fallback and (not probe or reddit_pub_ok)))
+                if (has_serp or has_reddit or (use_public_fallback and (not probe or reddit_pub_ok)))
                 else ("fallback_active" if use_public_fallback else "key_missing")
             ),
-            key_configured=has_reddit,
-            engine="praw" if has_reddit else ("arctic_shift_pullpush" if use_public_fallback else "unconfigured"),
-            detail=(
-                "Official Reddit PRAW credentials configured."
-                if has_reddit
+            key_configured=has_serp or has_reddit,
+            engine=(
+                "serpapi_primary+praw"
+                if (has_serp and has_reddit)
                 else (
-                    "Zero-key live Arctic Shift + PullPush Reddit JSON feed ready."
-                    if (not probe or reddit_pub_ok)
-                    else "Reddit public feed timeout; will retry automatically during crawl."
+                    "serpapi_primary"
+                    if has_serp
+                    else ("praw" if has_reddit else ("arctic_shift_pullpush" if use_public_fallback else "unconfigured"))
+                )
+            ),
+            detail=(
+                "SerpAPI primary Reddit discovery (`site:reddit.com`, `tbs=qdr:d`, posts-only) + optional PRAW configured."
+                if (has_serp and has_reddit)
+                else (
+                    "SerpAPI primary Reddit discovery active (`site:reddit.com`, `tbs=qdr:d`, posts-only)."
+                    if has_serp
+                    else (
+                        "Optional Reddit PRAW credentials configured."
+                        if has_reddit
+                        else (
+                            "Zero-key live Arctic Shift + PullPush Reddit JSON feed ready."
+                            if (not probe or reddit_pub_ok)
+                            else "Reddit public feed timeout; will retry automatically during crawl."
+                        )
+                    )
                 )
             ),
             latency_ms=reddit_pub_ms,

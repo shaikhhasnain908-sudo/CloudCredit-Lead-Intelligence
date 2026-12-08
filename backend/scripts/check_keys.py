@@ -26,7 +26,8 @@ async def _main() -> int:
     print(f"API Key Verification @ {report['checked_at']} (DEMO_MODE={report['demo_mode']})")
     print("-" * 78)
     for item in report["results"]:
-        print(f"[{item['status']:4s}] {item['service']:<16s} | {item['reason']} ({item['detail']})")
+        mode_tag = f" [mode={item['active_mode']}]" if item.get("active_mode") else ""
+        print(f"[{item['status']:4s}] {item['service']:<16s} | {item['reason']}{mode_tag} ({item['detail']})")
     print("-" * 78)
     return 0 if report["all_passed"] else 1
 
