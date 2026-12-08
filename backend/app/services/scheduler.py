@@ -16,6 +16,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import ConflictError
 from app.crawlers import CrawlerCredentialsMissingError, RawPost, get_crawler
 from app.crawlers.base import BaseCrawler
+from app.crawlers.live_public import clear_live_caches
 from app.db.seed import seed_default_crawler_settings
 from app.db.session import get_session_factory
 from app.models.crawler_run import CrawlerRun
@@ -310,6 +311,8 @@ class CrawlerScheduler:
 
             try:
                 cfg = get_settings()
+                if cfg.APP_ENV != "test":
+                    clear_live_caches()
                 with session_factory() as db:
                     settings_row = db.scalar(select(CrawlerSettings).limit(1))
                     if settings_row is None:

@@ -24,6 +24,7 @@ INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("seeking", re.compile(r"\b(?:seeking|searching\s+for|trying\s+to\s+get|trying\s+to\s+apply|help\s+getting|where\s+(?:can|do)\s+(?:i|we)|want(?:ing)?\s+to\s+get|hoping\s+to\s+get)\b", re.IGNORECASE)),
     ("cloud bill", re.compile(r"\b(?:(?:our|my)\s+(?:cloud|aws|gcp|azure)\s+bill|burning\s+through|gpu\s+(?:cost|costs|training))\b", re.IGNORECASE)),
     ("buyer question", re.compile(r"\b(?:what\s+can\s+(?:we|i)|should\s+(?:i|we)|where\s+(?:can|should)\s+(?:i|we)|any\s+(?:tips|advice|suggestions?|recommendations?)\s+(?:on|for)\s+(?:getting|applying|finding))\b", re.IGNORECASE)),
+    ("asking or requesting", re.compile(r"\b(?:spare|unused|extra|requesting|want(?:ing)?\s+to\s+(?:apply|claim|request)|is\s+it\s+possible\s+to\s+(?:get|apply)|where\s+(?:to|do\s+(?:i|we))\s+(?:apply|get|find)|how\s+(?:to|do\s+(?:i|we)|can\s+(?:i|we))\s+apply|anyone\s+(?:have|has|got)\s+(?:extra|spare|unused)?\s*credits?)\b", re.IGNORECASE)),
     ("help or troubleshooting", re.compile(r"\b(?:need\s+help|please\s+help|can'?t\s+verify|not\s+approved|wasn'?t\s+approved|rejected|declined|denied|appeal\s+filed)\b", re.IGNORECASE)),
 )
 
@@ -95,6 +96,8 @@ _ADVICE_OR_OFFER_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
         r"\b(?:\d+\+?\s+free\s+credits|software\s+perks\s+for|so\s+you\s+don'?t\s+have\s+to|"
         r"i\s+(?:collected|compiled|curated)\s+\$?\d|what\s+it\s+is,\s+what\s+it'?s|"
         r"what\s+to\s+know\s+before\s+you\s+try|i'?d\s+(?:actually\s+)?recommend\s+to\s+people|"
+        r"list\s+of\s+(?:free\s+|startup\s+)?(?:cloud\s+)?credits|ways\s+startups\s+can\s+get|"
+        r"steps\s+to\s+apply|tutorial\s+(?:on|for)\s+(?:getting|applying)|"
         r"i\s+built\s+(?:a|an)\s+(?:free|open[\s-]source))\b",
         re.IGNORECASE,
     ),

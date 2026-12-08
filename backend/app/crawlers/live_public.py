@@ -43,8 +43,14 @@ _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
 _RSS_CACHE: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
-_CACHE_TTL_SECONDS: float = 120.0
+_CACHE_TTL_SECONDS: float = 300.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
+
+
+def clear_live_caches() -> None:
+    """Clear per-run live RSS and Arctic Shift caches so each manual/scheduled fetch pulls fresh data."""
+    _ARCTIC_SUB_CACHE.clear()
+    _RSS_CACHE.clear()
 
 
 def use_proxy_env() -> bool:
@@ -205,6 +211,7 @@ def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
     lower = keyword.lower()
     core = (
         "startups",
+        "startup",
         "SaaS",
         "Entrepreneur",
         "indiehackers",
@@ -222,6 +229,8 @@ def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
         "EntrepreneurRideAlong",
         "selfhosted",
         "cloudcomputing",
+        "cloud",
+        "vibecoding",
         "Startup_Ideas",
         "buildinpublic",
         "LLMDevs",
@@ -339,7 +348,7 @@ async def fetch_reddit_public_posts(
                                 extra={"subreddit": sub, "kind": "submission", "error": str(exc)},
                             )
                             break
-                if owns_client and rows_collected:
+                if owns_client and time.monotonic() >= _ARCTIC_COOLDOWN_UNTIL:
                     _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), rows_collected)
                 return rows_collected
 

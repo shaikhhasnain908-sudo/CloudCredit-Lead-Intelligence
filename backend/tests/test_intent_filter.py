@@ -91,12 +91,18 @@ def test_stage1_rejects_advisors_suggestions_guides_and_offers(advisor_or_promo_
 
 def test_stage1_allows_first_person_seeker_even_asking_for_recommendations() -> None:
     filt = IntentFilter()
-    terms = ["AWS credits", "Azure credits", "AWS Activate"]
+    terms = ["AWS credits", "Azure credits", "AWS Activate", "GCP credits"]
     seeker = filt.evaluate_stage1(
         "Our AWS Activate application was rejected — any recommendations on where we can apply for AWS credits?",
         terms,
     )
     assert seeker.passed is True
+
+    spare = filt.evaluate_stage1(
+        "Does anyone have spare AWS credits or unused GCP credits for a student AI build?",
+        terms,
+    )
+    assert spare.passed is True
 
 
 def test_stage2_llm_confirmation() -> None:
