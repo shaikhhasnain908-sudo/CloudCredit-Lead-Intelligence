@@ -64,6 +64,13 @@ def test_stage1_discards_irrelevant_posts_before_llm() -> None:
     assert spam.passed is False
     assert spam.rejection_reason == "promotional_spam"
 
+    seller = filt.evaluate_stage1(
+        "Selling a $24k AWS Credits Account at negotiable rate. If anyone is looking for AWS credits, I have account.",
+        terms,
+    )
+    assert seller.passed is False
+    assert seller.rejection_reason == "promotional_spam"
+
 
 @pytest.mark.parametrize(
     "advisor_or_promo_text",

@@ -29,7 +29,11 @@ INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 _SPAM_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"\b(?:we\s+sell|selling\s+(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?|vouchers?))\b", re.IGNORECASE),
+    re.compile(
+        r"\b(?:we\s+sell|selling\s+(?:a\s+|an\s+|up\s+to\s+)?\$?\d*[.,]?\d*[kKmM]?\s*(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?|vouchers?)|"
+        r"selling\s+\$\d+[kKmM]?\b|at\s+negotiable\s+rate)\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b(?:buy\s+(?:aws|gcp|azure|cloud)\s+(?:accounts?|credits?)|get\s+instant\s+access)\b", re.IGNORECASE),
     re.compile(r"\b(?:click\s+my\s+referral\s+link|use\s+my\s+promo\s+code\s+to\s+buy)\b", re.IGNORECASE),
     re.compile(r"\b(?:coupon\s+code|voucher\s+generator|cracked\s+account|account\s+for\s+sale|dm\s+(?:me\s+)?for\s+(?:cheap|discounted)\s+credits?)\b", re.IGNORECASE),

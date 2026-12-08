@@ -305,7 +305,7 @@ async def fetch_reddit_public_posts(
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
                     return cached[1]
                 rows_collected: list[RawPost] = []
-                max_pages = 5 if owns_client else 1
+                max_pages = 2 if owns_client else 1
                 had_error = False
                 async with sem:
                     before_ts: int | None = None
