@@ -43,7 +43,7 @@ _ARCTIC_COOLDOWN_UNTIL: float = 0.0
 _PULLPUSH_COOLDOWN_UNTIL: float = 0.0
 _ARCTIC_SUB_CACHE: dict[str, tuple[float, list[RawPost]]] = {}
 _RSS_CACHE: dict[str, tuple[float, list[dict[str, str | None]]]] = {}
-_CACHE_TTL_SECONDS: float = 45.0
+_CACHE_TTL_SECONDS: float = 30.0
 MAX_LIVE_POST_AGE_HOURS: float = 24.0
 
 
@@ -193,13 +193,36 @@ def _matches_live_keyword(text: str, keyword: str) -> bool:
 def _select_subreddits_for_keyword(keyword: str) -> tuple[str, ...]:
     """Pick highest-signal cloud & startup subreddits for concurrent <24h discovery."""
     lower = keyword.lower()
+    core = (
+        "startups",
+        "SaaS",
+        "Entrepreneur",
+        "indiehackers",
+        "SideProject",
+        "microsaas",
+        "AI_Agents",
+        "OpenAI",
+        "ClaudeAI",
+        "LocalLLaMA",
+        "devops",
+        "ycombinator",
+        "MachineLearning",
+        "webdev",
+        "smallbusiness",
+        "EntrepreneurRideAlong",
+        "selfhosted",
+        "cloudcomputing",
+        "programming",
+        "cscareerquestions",
+        "learnprogramming",
+    )
     if "google" in lower or "gcp" in lower:
-        return ("googlecloud", "startups", "SaaS", "LocalLLaMA", "AI_Agents", "Entrepreneur", "SideProject", "indiehackers", "microsaas", "ClaudeAI", "Startup_Ideas", "OpenAI")
+        return ("googlecloud",) + core + ("aws", "azure")
     if "azure" in lower or "microsoft" in lower:
-        return ("azure", "startups", "SaaS", "devops", "AI_Agents", "Entrepreneur", "SideProject", "indiehackers", "microsaas", "ClaudeAI", "Startup_Ideas", "OpenAI")
+        return ("AZURE",) + core + ("aws", "googlecloud")
     if "aws" in lower:
-        return ("aws", "startups", "SaaS", "Entrepreneur", "AI_Agents", "SideProject", "devops", "indiehackers", "microsaas", "ClaudeAI", "Startup_Ideas", "OpenAI")
-    return ("startups", "SaaS", "aws", "azure", "googlecloud", "AI_Agents", "Startup_Ideas", "SideProject", "indiehackers", "microsaas", "Entrepreneur", "OpenAI", "ClaudeAI", "cloudcomputing")
+        return ("aws",) + core + ("azure", "googlecloud")
+    return ("startups", "SaaS", "aws", "AZURE", "googlecloud") + core[2:]
 
 
 async def fetch_reddit_public_posts(
@@ -240,14 +263,23 @@ async def fetch_reddit_public_posts(
                 if cached is not None and (time.monotonic() - cached[0]) <= _CACHE_TTL_SECONDS:
                     return cached[1]
                 rows_collected: list[RawPost] = []
+                max_pages = 2 if owns_client else 1
                 async with sem:
-                    for api_url, kind in ((ARCTIC_SHIFT_URL, "submission"),):
+                    before_ts: int | None = None
+                    for _ in range(max_pages):
                         if time.monotonic() < _ARCTIC_COOLDOWN_UNTIL:
                             break
                         try:
+                            params: dict[str, int | str] = {
+                                "subreddit": sub,
+                                "after": cutoff_epoch,
+                                "limit": 100,
+                            }
+                            if before_ts is not None:
+                                params["before"] = before_ts
                             resp = await client.get(
-                                api_url,
-                                params={"subreddit": sub, "after": cutoff_epoch, "limit": 60},
+                                ARCTIC_SHIFT_URL,
+                                params=params,
                                 headers=headers,
                             )
                             if resp.status_code == 429:
@@ -258,18 +290,35 @@ async def fetch_reddit_public_posts(
                                 )
                                 break
                             if resp.status_code != 200:
-                                continue
-                            for item in resp.json().get("data", []):
+                                break
+                            raw_rows = resp.json().get("data", [])
+                            if not raw_rows:
+                                break
+                            oldest_in_page: int | None = None
+                            for item in raw_rows:
                                 if not isinstance(item, dict):
                                     continue
-                                post = _extract_reddit_item(item, source_name="arctic_shift", kind=kind)
+                                ts_val = item.get("created_utc")
+                                if ts_val is not None:
+                                    try:
+                                        ts_int = int(float(ts_val))
+                                        oldest_in_page = ts_int if oldest_in_page is None else min(oldest_in_page, ts_int)
+                                    except (TypeError, ValueError):
+                                        pass
+                                post = _extract_reddit_item(item, source_name="arctic_shift", kind="submission")
                                 if post is not None and _is_within_last_hours(post.posted_at, max_age_hours):
                                     rows_collected.append(post)
+                            if len(raw_rows) < 25 or oldest_in_page is None or oldest_in_page <= cutoff_epoch:
+                                break
+                            if before_ts is not None and oldest_in_page >= before_ts:
+                                break
+                            before_ts = oldest_in_page - 1
                         except Exception as exc:
                             logger.debug(
                                 "Arctic Shift lookup error",
-                                extra={"subreddit": sub, "kind": kind, "error": str(exc)},
+                                extra={"subreddit": sub, "kind": "submission", "error": str(exc)},
                             )
+                            break
                 if owns_client and rows_collected:
                     _ARCTIC_SUB_CACHE[sub] = (time.monotonic(), rows_collected)
                 return rows_collected
@@ -343,21 +392,28 @@ async def fetch_reddit_public_posts(
             if owns_client:
                 rd_batches = await asyncio.gather(
                     _fetch_google_news_rss(
-                        "site:reddit.com AWS credits OR startup OR free OR account OR billing when:1d",
-                        limit=max(limit, 60),
+                        'site:reddit.com ("AWS credits" OR "AWS Activate" OR "cloud credits" OR "startup credits") when:7d',
+                        limit=max(limit, 80),
                         user_agent=user_agent,
                         http_client=client,
                         allow_cache=True,
                     ),
                     _fetch_google_news_rss(
-                        'site:reddit.com ("Google Cloud" OR GCP OR Azure) credits OR startup OR free OR quota when:1d',
+                        'site:reddit.com ("Google Cloud credits" OR "GCP credits" OR "Azure credits" OR "Founders Hub") when:7d',
+                        limit=max(limit, 80),
+                        user_agent=user_agent,
+                        http_client=client,
+                        allow_cache=True,
+                    ),
+                    _fetch_google_news_rss(
+                        'site:reddit.com ("need AWS" OR "looking for AWS" OR "AWS bill" OR "free cloud credits") when:3d',
                         limit=max(limit, 60),
                         user_agent=user_agent,
                         http_client=client,
                         allow_cache=True,
                     ),
                 )
-                rss_items = [*rd_batches[0], *rd_batches[1]]
+                rss_items = [*rd_batches[0], *rd_batches[1], *rd_batches[2]]
             else:
                 rss_items = await _fetch_google_news_rss(
                     f'site:reddit.com "{q}" when:1d',
@@ -495,19 +551,25 @@ async def fetch_quora_public_posts(
     if owns:
         qu_batches = await asyncio.gather(
             _fetch_google_news_rss(
-                'site:quora.com ("AWS credits" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits" OR "AWS Activate") when:1d',
-                limit=max(limit, 40),
+                'site:quora.com ("AWS credits" OR "Azure credits" OR "Google Cloud credits" OR "GCP credits" OR "cloud credits" OR "AWS Activate") when:7d',
+                limit=max(limit, 60),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                'site:quora.com (AWS OR Azure OR "Google Cloud" OR GCP OR cloud) when:1d',
-                limit=max(limit, 40),
+                'site:quora.com (AWS OR Azure OR "Google Cloud" OR GCP OR cloud) (credits OR startup OR Activate OR "Founders Hub") when:7d',
+                limit=max(limit, 60),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
+            _fetch_google_news_rss(
+                'site:quora.com ("AWS credits" OR "cloud credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits") when:30d',
+                limit=max(limit, 60),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
         )
-        rss_items = [*qu_batches[0], *qu_batches[1]]
+        rss_items = [*qu_batches[0], *qu_batches[1], *qu_batches[2]]
     else:
         query = f'site:quora.com "{keyword.strip()}" when:1d'
         rss_items = await _fetch_google_news_rss(
@@ -592,19 +654,19 @@ async def fetch_linkedin_public_posts(
     if owns:
         li_batches = await asyncio.gather(
             _fetch_google_news_rss(
-                '(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits" OR "cloud credits") when:1d',
-                limit=max(limit, 60),
-                user_agent=user_agent,
-                allow_cache=True,
-            ),
-            _fetch_google_news_rss(
-                '(site:linkedin.com/posts OR site:linkedin.com/feed/update OR site:linkedin.com/pulse) ("AWS" OR "Azure" OR "Google Cloud" OR "cloud") ("startup" OR "credits" OR "Activate" OR "Founders" OR "GPU" OR "SaaS") when:1d',
+                '(site:linkedin.com/posts OR site:linkedin.com/feed/update) ("AWS credits" OR "AWS Activate" OR "Azure credits" OR "Google Cloud credits" OR "GCP credits" OR "cloud credits" OR "Founders Hub") when:7d',
                 limit=max(limit, 80),
                 user_agent=user_agent,
                 allow_cache=True,
             ),
             _fetch_google_news_rss(
-                '(site:linkedin.com/posts OR site:linkedin.com/feed/update) ("credits" OR "Activate" OR "Founders Hub" OR "startup credits") when:1d',
+                '(site:linkedin.com/posts OR site:linkedin.com/feed/update) ("looking for" OR "need" OR "seeking" OR "anyone know" OR "apply" OR "eligible") ("AWS" OR "Azure" OR "Google Cloud" OR "GCP") ("credits" OR "Activate" OR "Founders Hub" OR "startup") when:3d',
+                limit=max(limit, 80),
+                user_agent=user_agent,
+                allow_cache=True,
+            ),
+            _fetch_google_news_rss(
+                '(site:linkedin.com/posts OR site:linkedin.com/feed/update) ("AWS" OR "Azure" OR "Google Cloud" OR "cloud") ("credits" OR "Activate" OR "Founders Hub" OR "startup program" OR "GPU") when:1d',
                 limit=max(limit, 80),
                 user_agent=user_agent,
                 allow_cache=True,

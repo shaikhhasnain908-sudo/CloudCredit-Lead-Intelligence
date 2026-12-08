@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     SERP_API_KEY: str | None = None
     CRAWLER_USER_AGENT: str = "CloudCreditLeadIntelligence/0.1 (+https://cloudcredit.io)"
     ENABLE_PLAYWRIGHT: bool = False
-    PUBLIC_LIVE_FALLBACK: bool = False
+    PUBLIC_LIVE_FALLBACK: bool = True
 
     # Crawler data limits & rolling 24h window
     LEAD_WINDOW_HOURS: int = Field(default=24, ge=1, le=720)

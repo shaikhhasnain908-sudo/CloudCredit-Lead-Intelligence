@@ -12,7 +12,7 @@ from app.services.keyword_engine import KeywordEngine
 INTENT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("need", re.compile(r"\b(?:need|needing|needs|in\s+need\s+of|desperately\s+need)\b", re.IGNORECASE)),
     ("looking for", re.compile(r"\b(?:looking\s+for|looking\s+to\s+(?:get|apply|find|secure)|trying\s+to\s+find|in\s+search\s+of)\b", re.IGNORECASE)),
-    ("how to get", re.compile(r"\bhow\s+(?:to|do\s+(?:i|we)|can\s+(?:i|we)|could\s+(?:i|we)|would\s+(?:i|we))\s+(?:get|obtain|secure|receive|apply|qualify|find)\b", re.IGNORECASE)),
+    ("how to get", re.compile(r"\b(?:how\s+(?:to|do\s+(?:i|we)|can\s+(?:i|we)|could\s+(?:i|we)|would\s+(?:i|we))\s+(?:get|obtain|secure|receive|apply|qualify|find)|(?:any\s+way|is\s+there\s+a\s+way)\s+to\s+(?:get|obtain|apply))\b", re.IGNORECASE)),
     ("anyone know", re.compile(r"\b(?:anyone|anybody|does\s+anyone)\s+know\b", re.IGNORECASE)),
     ("apply", re.compile(r"\b(?:apply|applying|application|reapply)\b", re.IGNORECASE)),
     ("eligible", re.compile(r"\b(?:eligible|eligibility|qualify|qualifying)\b", re.IGNORECASE)),
@@ -89,6 +89,13 @@ _ADVICE_OR_OFFER_EXCLUSIONS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"^\s*(?:apply|get|claim|unlock|grab|redeem|check\s+out|sign\s+up|try)\s+"
         r"(?:for\s+)?(?:up\s+to\s+)?(?:\$\d|free\s+|aws\s+|gcp\s+|azure\s+|cloud\s+).*credits?\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:\d+\+?\s+free\s+credits|software\s+perks\s+for|so\s+you\s+don'?t\s+have\s+to|"
+        r"i\s+(?:collected|compiled|curated)\s+\$?\d|what\s+it\s+is,\s+what\s+it'?s|"
+        r"what\s+to\s+know\s+before\s+you\s+try|i'?d\s+(?:actually\s+)?recommend\s+to\s+people|"
+        r"i\s+built\s+(?:a|an)\s+(?:free|open[\s-]source))\b",
         re.IGNORECASE,
     ),
 )

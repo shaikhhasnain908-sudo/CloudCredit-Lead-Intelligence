@@ -273,12 +273,27 @@ class KeywordEngine:
                 p0 = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[0], (tokens[0] + "s?", tokens[0])))
                 p1 = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[1], (tokens[1] + "s?", tokens[1])))
                 p2 = "|".join(re.escape(o) for o in _TOKEN_SYNONYMS.get(tokens[2], (tokens[2] + "s?", tokens[2])))
-                if (
-                    re.search(rf"\b(?:{p0})\b", normalized_text, re.IGNORECASE)
-                    and re.search(rf"\b(?:{p1})\b", normalized_text, re.IGNORECASE)
-                    and re.search(rf"\b(?:{p2})\b", normalized_text, re.IGNORECASE)
-                ):
-                    return term
+                words = normalized_text.split()
+                rx0 = re.compile(rf"^(?:{p0})$", re.IGNORECASE)
+                rx1 = re.compile(rf"^(?:{p1})$", re.IGNORECASE)
+                rx2 = re.compile(rf"^(?:{p2})$", re.IGNORECASE)
+                win_size = 16
+                if len(words) <= win_size:
+                    if (
+                        re.search(rf"\b(?:{p0})\b", normalized_text, re.IGNORECASE)
+                        and re.search(rf"\b(?:{p1})\b", normalized_text, re.IGNORECASE)
+                        and re.search(rf"\b(?:{p2})\b", normalized_text, re.IGNORECASE)
+                    ):
+                        return term
+                else:
+                    for start in range(len(words) - win_size + 1):
+                        window = words[start : start + win_size]
+                        if (
+                            any(rx0.match(w) for w in window)
+                            and any(rx1.match(w) for w in window)
+                            and any(rx2.match(w) for w in window)
+                        ):
+                            return term
         return None
 
     @staticmethod

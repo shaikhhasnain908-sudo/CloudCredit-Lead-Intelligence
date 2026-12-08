@@ -276,6 +276,37 @@ class MockLLMAdapter(BaseLLMProvider):
         return json.dumps(payload)
 
 
+class HeuristicLeadExtractor(BaseLLMProvider):
+    """Zero-key deterministic NLP extractor & scorer used only in live fallback mode without LLM API keys."""
+
+    provider_name = "heuristic_nlp"
+
+    def __init__(self) -> None:
+        self._delegate = MockLLMAdapter()
+
+    async def complete_json_text(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        temperature: float = 0.1,
+    ) -> str:
+        from app.services.intent_filter import IntentFilter
+
+        post_text = MockLLMAdapter._extract_post_text(user_prompt)
+        raw = await self._delegate.complete_json_text(
+            system_prompt, user_prompt, temperature=temperature
+        )
+        parsed = json.loads(raw)
+        if parsed.get("is_relevant_lead") and not IntentFilter().has_candidate_intent(post_text):
+            parsed["is_relevant_lead"] = False
+            parsed["requirement"] = "Non-buyer or advisory/promotional post."
+            parsed["cloud_providers"] = []
+            parsed["score"] = "COLD"
+            parsed["score_reason"] = "Excluded by deterministic seeker-only buyer intent filter."
+        return json.dumps(parsed)
+
+
 def get_provider_adapter(provider: LLMProvider, settings: Settings | None = None) -> BaseLLMProvider:
     """Instantiate a real vendor LLM adapter explicitly by provider enum."""
     cfg = settings or get_settings()

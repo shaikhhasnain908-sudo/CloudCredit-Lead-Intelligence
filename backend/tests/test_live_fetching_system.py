@@ -229,6 +229,38 @@ async def test_demo_mode_false_never_uses_mock_crawler_or_mock_llm(
         await extractor.extract(sample_post, keyword_matched="AWS credits")
 
 
+async def test_public_live_fallback_uses_heuristic_nlp_when_llm_key_missing(monkeypatch) -> None:
+    from app.crawlers.base import RawPost
+    from app.services.llm_provider import HeuristicLeadExtractor, MockLLMAdapter
+
+    fallback_no_llm = Settings(
+        DEMO_MODE=False,
+        PUBLIC_LIVE_FALLBACK=True,
+        LLM_PROVIDER=LLMProvider.GEMINI,
+        GEMINI_API_KEY=None,
+        JWT_SECRET_KEY="test-only-jwt-secret-key-at-least-32-chars",
+        ADMIN_EMAIL="admin@test.cloudcredit.io",
+        ADMIN_PASSWORD="TestAdminPass123!",
+    )
+    monkeypatch.setattr("app.services.ai_extractor.get_settings", lambda: fallback_no_llm)
+
+    extractor = AILeadExtractor()
+    assert isinstance(extractor.llm, HeuristicLeadExtractor)
+    assert not isinstance(extractor.llm, MockLLMAdapter)
+
+    seeker_post = RawPost(
+        platform=Platform.REDDIT,
+        url="https://www.reddit.com/r/startups/comments/real123/need_aws_credits/",
+        author_handle="u/real_founder",
+        text="Our startup needs $25k in AWS credits urgently for GPU training.",
+        posted_at=datetime.now(timezone.utc) - timedelta(hours=2),
+    )
+    res = await extractor.extract(seeker_post, keyword_matched="AWS credits")
+    assert res.output.is_relevant_lead is True
+    assert res.raw_llm_output["provider"] == "heuristic_nlp"
+    assert res.output.name is None
+
+
 def test_settings_fetch_mode_toggle_and_sse_stream_and_async_run(
     client: TestClient, monkeypatch
 ) -> None:

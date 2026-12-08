@@ -12,7 +12,12 @@ from app.core.config import get_settings
 from app.crawlers.base import RawPost
 from app.models.enums import CloudProvider, LeadScore
 from app.services.cloud_classifier import CloudClassifier
-from app.services.llm_provider import BaseLLMProvider, MockLLMAdapter, get_llm_adapter
+from app.services.llm_provider import (
+    BaseLLMProvider,
+    HeuristicLeadExtractor,
+    MockLLMAdapter,
+    get_llm_adapter,
+)
 from app.services.prompts import (
     LEAD_EXTRACTION_SYSTEM_PROMPT,
     PROMPT_VERSION,
@@ -91,21 +96,31 @@ class AILeadExtractor:
         if llm is not None:
             self.llm = llm
             self._extraction_engine = llm.provider_name
+            self._missing_key_provider = None
+            self._allow_public_fallback = False
         else:
             cfg = get_settings()
+            self._allow_public_fallback = bool(cfg.PUBLIC_LIVE_FALLBACK)
             if cfg.DEMO_MODE:
                 self.llm = get_llm_adapter(cfg)
                 self._extraction_engine = self.llm.provider_name
+                self._missing_key_provider = None
             elif not (cfg.active_llm_api_key and cfg.active_llm_api_key.strip()):
-                self.llm = None
-                self._extraction_engine = cfg.LLM_PROVIDER.value
-                self._missing_key_provider = cfg.LLM_PROVIDER.value
+                if cfg.PUBLIC_LIVE_FALLBACK:
+                    logger.info(
+                        "LLM API key not set; using deterministic HeuristicLeadExtractor (PUBLIC_LIVE_FALLBACK=true)"
+                    )
+                    self.llm = HeuristicLeadExtractor()
+                    self._extraction_engine = self.llm.provider_name
+                    self._missing_key_provider = None
+                else:
+                    self.llm = None
+                    self._extraction_engine = cfg.LLM_PROVIDER.value
+                    self._missing_key_provider = cfg.LLM_PROVIDER.value
             else:
-                self.llm = get_llm_adapter(cfg)
+                self.llm = get_llm_adapter(cfg, allow_mock=False)
                 self._extraction_engine = self.llm.provider_name
                 self._missing_key_provider = None
-        if llm is not None or cfg.DEMO_MODE:
-            self._missing_key_provider = None
         self.cloud_classifier = cloud_classifier or CloudClassifier()
         self.scorer = scorer or LeadScorer()
         self.max_retries = max(1, max_retries)
@@ -116,7 +131,7 @@ class AILeadExtractor:
         *,
         keyword_matched: str | None = None,
     ) -> ExtractedLeadResult:
-        """Call the configured real LLM (or MockLLMAdapter only in DEMO_MODE=true) and validate JSON."""
+        """Call the configured real LLM (or HeuristicLeadExtractor when PUBLIC_LIVE_FALLBACK=true)."""
         if getattr(self, "_missing_key_provider", None):
             raise AIExtractionError(
                 f"LLM API key not configured for provider '{self._missing_key_provider}' while DEMO_MODE=false."
@@ -148,6 +163,21 @@ class AILeadExtractor:
                 )
             except Exception as exc:
                 last_error = exc
+                if not self._explicit_llm and self._allow_public_fallback and self._extraction_engine != "heuristic_nlp":
+                    logger.warning(
+                        "LLM API call failed; falling back to HeuristicLeadExtractor",
+                        extra={"provider": self._extraction_engine, "error": str(exc)},
+                    )
+                    fallback_raw = await HeuristicLeadExtractor().complete_json_text(
+                        LEAD_EXTRACTION_SYSTEM_PROMPT,
+                        base_prompt,
+                        temperature=0.1,
+                    )
+                    parsed_raw = json.loads(_strip_markdown_fences(fallback_raw))
+                    validated = AILeadExtractionOutput.model_validate(parsed_raw)
+                    parsed_dict = parsed_raw
+                    active_provider_label = f"{self._extraction_engine}_fallback_heuristic"
+                    break
                 raise
             cleaned_text = _strip_markdown_fences(raw_text)
             try:
@@ -175,9 +205,19 @@ class AILeadExtractor:
                 )
 
         if validated is None or parsed_dict is None:
-            raise AIExtractionError(
-                f"LLM failed to produce valid JSON after {self.max_retries} attempts: {last_error}"
-            ) from last_error
+            if not self._explicit_llm and self._allow_public_fallback and self._extraction_engine not in {"mock", "heuristic_nlp"}:
+                fallback_raw = await HeuristicLeadExtractor().complete_json_text(
+                    LEAD_EXTRACTION_SYSTEM_PROMPT,
+                    base_prompt,
+                    temperature=0.1,
+                )
+                parsed_dict = json.loads(_strip_markdown_fences(fallback_raw))
+                validated = AILeadExtractionOutput.model_validate(parsed_dict)
+                active_provider_label = f"{self._extraction_engine}_fallback_heuristic"
+            else:
+                raise AIExtractionError(
+                    f"LLM failed to produce valid JSON after {self.max_retries} attempts: {last_error}"
+                ) from last_error
 
         # Never invent name or company; fall back to crawler author_name metadata only if explicitly present
         resolved_name = validated.name or _clean_optional_entity(post.author_name)
